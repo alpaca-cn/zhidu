@@ -30,6 +30,8 @@ backend-java/build/
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
 *.log
+*.out.log
+*.err.log
 
 # ---- Node / 前端 ----
 node_modules/
