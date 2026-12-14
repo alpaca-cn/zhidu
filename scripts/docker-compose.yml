@@ -1,4 +1,4 @@
-services:
+﻿services:
   mysql:
     image: mysql:8
     container_name: zhidu-mysql
@@ -58,3 +58,20 @@ volumes:
   mysql-data:
   redis-data:
   minio-data:
+
+# ============================================================
+# 应用服务（Java / Python）不在本文件里，它们由各自目录启动。
+# 但如果要用容器跑，必须注意：
+#
+#   Ollama 只监听宿主机 127.0.0.1，容器内默认网络访问不到
+#   （已验证 host.docker.internal / 172.17.0.1 全部失败）。
+#
+#   唯一可行写法：
+#     services:
+#       java:
+#         network_mode: host     # 之后不能再写 ports:
+#         environment:
+#           OLLAMA_BASE_URL: http://127.0.0.1:11434
+#
+#   详见 docs/D0-环境验证记录.md §5
+# ============================================================

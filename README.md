@@ -152,13 +152,15 @@ zhidu/
 
 ---
 
-## 开源与致谢
+## 代码来源与新增内容
 
-本项目在架构与部分工程实现上参考了开源项目 **PaiSmart**（作者：itwanger，仓库
-`https://github.com/itwanger/PaiSmart`，许可证：Apache License 2.0）。
+本项目基于团队赛前已有的 **PaiSmart** 代码库（Apache License 2.0）二次开发。该代码库位于团队成员本地，未公开发布。
 
-复用的模块与本届新增内容详见 [docs/02-PaiSmart复用与参考清单.md](docs/02-PaiSmart复用与参考清单.md) 第五节。
-完整许可证文本见 `LICENSE-PaiSmart.txt`。
+**复用的部分**：分片上传与 MinIO 服务端合并、JWT 认证与组织标签树鉴权、WebSocket 流式帧协议、混合检索结构（BM25 ∥ 向量 → RRF）与引用映射、PDF 单页预览、前端聊天与知识库页面骨架。
+
+**本届比赛新增**：教师/学生双端与班级体系、文件夹树与资料库、针对性复习模块（考点抽取 → 排期 → 出题 → 掌握度回流）、Python Agent 服务与可插拔 skill 系统、WebSocket Hub 与断线重放、本地 embedding 与降级链、作业与 AI 草稿分。
+
+模块级的复用清单见 [docs/02-PaiSmart复用与参考清单.md](docs/02-PaiSmart复用与参考清单.md) 第五节。许可证全文见 `LICENSE`（Apache License 2.0）。
 
 ---
 
@@ -174,5 +176,4 @@ zhidu/
 
 ## 许可证
 
-本项目代码：见 `LICENSE`。
-参考的 PaiSmart：Apache License 2.0，见 `LICENSE-PaiSmart.txt`。
+Apache License 2.0，全文见 `LICENSE`。

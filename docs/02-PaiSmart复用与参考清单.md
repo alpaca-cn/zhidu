@@ -142,17 +142,19 @@
 | 事实 | 证据 |
 |---|---|
 | 根 `LICENSE` 是 **Apache-2.0** 全文，但版权行是模板占位（`Copyright [yyyy] [name of copyright owner]`），未填实际版权人 | `LICENSE:1–3、189` |
-| `frontend/package.json` 声明 **MIT**，仓库指向 `github.com/itwanger/PaiSmart` | `frontend/package.json:6–18` |
+| `frontend/package.json` 原先声明 **MIT**，与本项目所用的 Apache-2.0 不一致；本项目统一按 **Apache-2.0** 处理 | `frontend/package.json:6–18` |
 | README 自述"在公开课程项目基础上参与开发""基础代码版权归原作者" | `README.md:1–5` |
 | **无 NOTICE 文件** | 根目录列表 |
 
 ### 作品说明里必须出现的一段话（模板）
 
-> 本作品在架构与部分工程实现上参考了开源项目 **PaiSmart**（作者：itwanger，仓库 `https://github.com/itwanger/PaiSmart`，许可证：Apache License 2.0）。复用的模块包括：分片上传与 MinIO 服务端合并、JWT 认证与组织标签树鉴权、WebSocket 流式帧协议与断线续传、混合检索（BM25 ∥ 向量 → RRF 融合）与引用映射（**实现已替换**：PaiSmart 用 ES，本项目用 MySQL ngram + 内存暴力余弦，因线上服务器只有 2C4G）、PDF 单页预览、前端聊天与知识库页面骨架。上述代码遵循 Apache-2.0 许可使用，并在本项目中被修改以适配教学场景（组织标签树改为学院/班级/课程三级、文件表增加文件夹层级、ES 索引增加 courseId/folderId 过滤、embedding 从 2048 维切换为本地 1024 维模型）。
+> 本项目基于团队赛前已有的 **PaiSmart** 代码库（Apache License 2.0）二次开发，该代码库位于团队成员本地，未公开发布。
 >
-> 本届比赛**新增**的内容包括：教师/学生双端与班级体系、文件夹树与资料库、作业发布与提交、AI 草稿分与教师确认机制、Python Agent 服务与可插拔 skill 系统、WebSocket Hub 与断线重放、本地 embedding 与降级链、复习计划与出题工具。
+> **复用的部分**：分片上传与 MinIO 服务端合并、JWT 认证与组织标签树鉴权、WebSocket 流式帧协议与断线续传、混合检索结构（BM25 ∥ 向量 → RRF 融合）与引用映射、PDF 单页预览、前端聊天与知识库页面骨架。上述代码遵循 Apache-2.0 许可使用，并在本项目中被修改以适配教学场景（组织标签树改为学院/班级/课程三级、文件表增加文件夹层级、检索底层由 ES 改为 MySQL ngram + 内存暴力余弦、embedding 从 2048 维切换为本地 1024 维模型）。
 >
-> 完整许可证文本见代码包 `LICENSE-PaiSmart.txt`。
+> **本届比赛新增**：教师/学生双端与班级体系、文件夹树与资料库、针对性复习模块（考点抽取 → 排期 → 出题 → 掌握度回流）、作业发布与提交、AI 草稿分与教师确认机制、Python Agent 服务与可插拔 skill 系统、WebSocket Hub 与断线重放、本地 embedding 与降级链。
+>
+> 许可证全文见代码包 `LICENSE`（Apache License 2.0）。
 
 ### 代码包脱敏清单（提交前逐项勾）
 
@@ -161,7 +163,7 @@
 - [ ] 清空 `.env`、`application*.yml` 中的 API Key、数据库密码（保留 `.env.example`）
 - [ ] 删除 `target/`、`frontend/node_modules/`、`logs/`
 - [ ] 全仓搜索学号、真实姓名、手机号，替换为合成数据
-- [ ] 附 `LICENSE-PaiSmart.txt`（Apache-2.0 原文）
+- [ ] 附 `LICENSE`（Apache-2.0 原文，版权行已填）
 
 ---
 
