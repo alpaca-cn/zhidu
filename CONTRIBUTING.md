@@ -1,4 +1,4 @@
-# 协作方式（三人，6 天）
+﻿# 协作方式（三人，6 天）
 
 > **结论先行**：用一个 GitHub 公共仓库 + 每人一条功能分支 + 每天合并到 `main`。
 > 不要「各自写 zip 互发」——那是灾难。
@@ -67,8 +67,8 @@ git push -u origin main
 
 | 成员 | 拥有目录 | 可以读、不能改 |
 |---|---|---|
-| M1（你） | `backend-java/` | 其他全部 |
-| M2 | `edge-go/`、`scripts/` | 其他全部 |
+| M1（你） | `service/{parse,chunk,vector,search,rag,citation}/`、`controller/{Upload,Document,Rag}Controller` | 其他全部 |
+| M2 | `controller/{Auth,Course,Folder,Review}Controller`、`service/{auth,course,folder,review,task}/`、`ws/`、`scripts/` | 其他全部 |
 | M3 | `agent-python/` | 其他全部 |
 | 共同 | `frontend/`（按页面分）、`docs/`（按文件分） | — |
 
@@ -96,7 +96,7 @@ git push -u origin main
 ```bash
 git checkout main
 git pull
-git checkout feat/m1-java
+git checkout feat/m1-rag
 git rebase main        # 把 main 的新东西接过来
 ```
 
@@ -122,7 +122,7 @@ chore(deps): 升级 tika 到 2.9.2
 ```bash
 git checkout main
 git pull
-git merge feat/m1-java
+git merge feat/m1-rag
 git push
 ```
 
@@ -135,8 +135,8 @@ git push
 ### 分支命名
 
 ```
-feat/m1-java        M1 的长期分支
-feat/m2-go          M2 的长期分支
+feat/m1-rag        M1 的长期分支
+feat/m2-biz          M2 的长期分支
 feat/m3-agent       M3 的长期分支
 ```
 
@@ -234,11 +234,11 @@ git push gitee main
 
 ```bash
 # 队友在自己机器上
-git bundle create m2-$(date +%m%d).bundle main feat/m2-go
+git bundle create m2-$(date +%m%d).bundle main feat/m2-biz
 
 # 通过微信/QQ 发给你
 # 你在本地
-git fetch ./m2-1216.bundle feat/m2-go:feat/m2-go
+git fetch ./m2-1216.bundle feat/m2-biz:feat/m2-biz
 ```
 
 3. 你负责合并与推送

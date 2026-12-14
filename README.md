@@ -21,47 +21,103 @@
 
 ---
 
-## 快速开始（本地）
+## 架构：两个服务，职责清晰
 
-> 详细步骤见各子目录 README；这里是最短路径。
+```
+浏览器 (Vue3)
+   │  WebSocket 单连接（流式 token / tool.call / tool.result / citation）
+   ▼
+Java 主服务 :8081  ──── 同时负责前端静态资源
+   │   ├─ 账号、角色、课程、班级、文件夹树、权限
+   │   ├─ 上传 → 解析 → 切片 → 向量化 → 检索 → 引用
+   │   ├─ 复习计划：考点抽取、排期算法、出题、掌握度
+   │   └─ WebSocket Hub（帧编码、seq、断线重放）
+   │
+   └── 内网 HTTP ──► Python Agent :8090
+                        └─ function-calling 循环、工具、skill 白名单
+
+MySQL 8（业务 + ngram 全文 + 向量 BLOB） · Redis 7 · MinIO
+```
+
+**为什么只有两个服务**：
+
+| 决策 | 理由 |
+|---|---|
+| **不做 Go 边缘层** | WS Hub、seq、静态托管三件事加起来是一个 Java 工程师半天的量。单独起一个服务换来的是：多一套日志、多一条排障路径、多一份内存开销。**在 2C4G 上，少一个进程是实打实的收益** |
+| **保留 Python Agent** | Agent 的工具循环、skill 加载、几十批 LLM 调用的重试与 JSON 容错，用 Python 迭代明显更快；且与 Java 通过 HTTP 解耦，Agent 挂了不拖垮主链路 |
+| **Java 同时管前后端** | 只有一个后端进程，部署、CORS、鉴权都是最简单形态 |
+
+### 两个人的后端怎么不打架
+
+三个人都在同一个 `backend-java` 里按**包**分工，不是按语言分工：
+
+| 谁 | 包 | 内容 |
+|---|---|---|
+| M1（杨斌） | `service/{parse,chunk,vector,search,rag,citation}/`、`controller/{Upload,Document,Folder,Rag}Controller` | 知识层核心 |
+| M2 | `controller/{Auth,Course,Review}Controller`、`service/{auth,course,folder,review}/`、`ws/` | 业务层 + 复习排期 + WS Hub |
+| M3 | `agent-python/` 全部 | Agent 与 skill |
+
+详表见 [docs/06-分工认领表.md](docs/06-分工认领表.md)。
+
+---
+
+## 快速开始（本地）
 
 ### 0. 前置
 
 | 工具 | 版本 | 说明 |
 |---|---|---|
 | JDK | **17**（不要 25） | JDK 25 会报 `TypeTag :: UNKNOWN` |
-| Maven | 3.8+ | |
+| Maven | 3.8+ | WSL 下必须加 `-Dmaven.repo.local`，见 [踩坑记录](docs/踩坑记录-Maven在WSL下的localRepo问题.md) |
 | Node | 18+ | |
 | pnpm | 8+ | |
-| Go | 1.21+ | |
-| Python | 3.10+ | |
+| Python | 3.10+ | 用本机 Windows 的 Python 建 venv（WSL 里缺 venv/pip） |
 | Docker | 24+ | Windows 建议走 WSL2 |
-| Ollama | 最新 | 本地 embedding，需 `qwen3-embedding:0.6b` |
+| Ollama | 最新 | 需 `qwen3-embedding:0.6b` |
 
 ### 1. 起中间件
 
 ```bash
-cd scripts
-docker compose up -d mysql redis minio
+# Windows 侧没有 docker 命令时走 WSL
+wsl -e bash -c "cd /mnt/e/idea/program/zhidu/scripts && docker compose up -d"
 ```
 
-> **Windows + Docker Desktop 用户注意**：调用 Ollama 的服务必须用 `network_mode: host`，
-> 否则容器内连不上宿主机的 `127.0.0.1:11434`（这是实测踩过的坑）。
+包含 MySQL（已开 ngram 分词）· Redis · MinIO。
 
 ### 2. 建库
 
+首次启动容器会自动执行 `scripts/init-schema.sql`（19 张表 + 合成种子数据）。
+手动重建：
+
 ```bash
-mysql -h 127.0.0.1 -P 3306 -u root -p < scripts/init-schema.sql
+docker exec -i zhidu-mysql mysql -uroot -pzhidu123456 zhidu < scripts/init-schema.sql
 ```
 
-### 3. 起四个服务
+### 3. 起两个服务
 
-| 服务 | 目录 | 端口 | 命令 |
-|---|---|---|---|
-| 前端 dev | `frontend/` | 9527 | `pnpm install && pnpm dev` |
-| Go 边缘层 | `edge-go/` | 8080（对外）/ 7000（内网） | `go run ./cmd/edge` |
-| Java 主服务 | `backend-java/` | 8081（内网） | `mvn spring-boot:run` |
-| Python Agent | `agent-python/` | 8090（内网） | `uvicorn app.main:app --port 8090` |
+**Java 主服务（:8081）**
+
+```bash
+cd backend-java
+mvn -Dmaven.repo.local="$HOME/.m2/repository" spring-boot:run
+```
+
+**Python Agent（:8090）**
+
+```bash
+cd agent-python
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt      # Windows
+.venv\Scripts\python -m uvicorn app.main:app --port 8090
+```
+
+**前端（:9527）**
+
+```bash
+cd frontend
+pnpm install
+node node_modules/vite/bin/vite.js --port 9527     # 或 pnpm dev
+```
 
 浏览器打开 `http://localhost:9527`。
 
@@ -71,22 +127,13 @@ mysql -h 127.0.0.1 -P 3306 -u root -p < scripts/init-schema.sql
 
 ```
 zhidu/
-├── backend-java/     Java 主服务（知识层）：RAG、复习生成、课程/文件夹/权限
-├── edge-go/          Go 边缘层：WebSocket Hub、断线回放、静态托管
-├── agent-python/     Python 智能层：Agent 工具循环、skill、掌握度
+├── backend-java/     Java 主服务：RAG 核心 + 业务 + 复习 + WebSocket + 静态托管
+├── agent-python/     Python Agent：function-calling 循环、工具、skill
 ├── frontend/         Vue3 前端：教师端 + 学生端
-├── docs/             设计文档、接口契约、创作日志
-├── scripts/          docker-compose、建库 SQL、一键启动
-└── shared-data/      演示用课件与合成数据（大文件不入库）
+├── docs/             设计文档、接口契约、分工、创作日志
+├── scripts/          docker-compose、建库 SQL
+└── shared-data/      演示课件与合成数据（大文件不入库）
 ```
-
-**三层架构的分工理由**：
-
-| 层 | 职责 | 为什么单独拆 |
-|---|---|---|
-| Go 边缘层 | WS 握手、seq 编号、断线重放、静态托管 | 长连接管理与 RAG 是两件事，混在一起会让 Java 的线程模型很难看 |
-| Java 知识层 | 解析、切片、向量化、检索、复习生成、业务 | 复用 PaiSmart 的成熟链路 |
-| Python 智能层 | function-calling 循环、工具、skill | Agent 生态在 Python，且工具循环需要快速迭代 |
 
 ---
 
@@ -96,10 +143,12 @@ zhidu/
 |---|---|
 | [01-赛题与项目选型方案](docs/01-赛题与项目选型方案.md) | 为什么选赛题一、三个候选方案对比、推荐方案完整设计 |
 | [02-PaiSmart复用与参考清单](docs/02-PaiSmart复用与参考清单.md) | 哪些抄、哪些改写、哪些坑（含文件路径与行号） |
-| [03-小组分工与实施计划](docs/03-小组分工与实施计划.md) | 角色、三服务接口契约、协作规约、风险、答辩预案 |
+| [03-小组分工与实施计划](docs/03-小组分工与实施计划.md) | 角色、接口契约、协作规约、风险、答辩预案 |
 | [04-执行计划-知渡](docs/04-执行计划-知渡.md) | 6 天逐日施工图、部署瘦身方案、提交材料生产计划 |
 | [05-创作过程记录采集规范](docs/05-创作过程记录采集规范.md) | 每日模板、截图清单、六个阶段素材要求 |
-| [CONTRIBUTING](CONTRIBUTING.md) | **三个人怎么协作（必读）** |
+| [**06-分工认领表**](docs/06-分工认领表.md) | **谁改哪个文件（唯一权威）** |
+| [每日节奏速查](docs/每日节奏速查.md) | 打印贴墙的那张 |
+| [CONTRIBUTING](CONTRIBUTING.md) | 三个人怎么协作（必读） |
 
 ---
 
@@ -115,10 +164,11 @@ zhidu/
 
 ## 已知限制
 
-- 线上部署为 **2 vCPU / 4 GiB 精简版**：砍掉 Elasticsearch（改用 MySQL ngram 全文 + 内存暴力余弦）与 Kafka（改用轮询表），完整功能请本地运行
+- 线上部署为 **2 vCPU / 4 GiB 精简版**：不用 Elasticsearch（改成 MySQL ngram 全文 + 内存暴力余弦），不用 Kafka（改成轮询表）
 - **不支持多模态**（图片理解 / 图片生成），明确列为未实现部分
 - 检索为单机内存实现，面向单课程演示场景，规模化需替换 `SearchBackend` 实现
-- 余额与账本无自动对账（PaiSmart 遗留问题，未修复）
+- 未做订阅计费与在线支付
+- 余额与账本无自动对账
 
 ---
 

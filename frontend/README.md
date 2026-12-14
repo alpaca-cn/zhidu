@@ -1,4 +1,4 @@
-# frontend · Vue3 前端（教师端 + 学生端）
+﻿# frontend · Vue3 前端（教师端 + 学生端）
 
 > **归属：三人按页面分工**（见下表）。改公共组件前先在群里说一声。
 
@@ -15,7 +15,7 @@
 ```bash
 pnpm install
 pnpm dev          # http://localhost:9527
-pnpm build        # 产物给 Go 边缘层托管
+pnpm build        # 产物由 Java（Spring）静态托管
 ```
 
 ## 页面归属（**避免同一个 .vue 两人改**）
