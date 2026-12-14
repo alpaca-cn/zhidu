@@ -1,4 +1,4 @@
-# 知渡 ZhiDu · 教师学生双端 RAG 教学支持系统
+﻿# 知渡 ZhiDu · 教师学生双端 RAG 教学支持系统
 
 > 浙理 AI 校园黑客大赛 · 赛题一｜教育教学与学习支持
 > 一支三人小队，6 天（2026-12-14 ~ 12-20）从零到可演示。
@@ -116,7 +116,7 @@ python -m venv .venv
 ```bash
 cd frontend
 pnpm install
-node node_modules/vite/bin/vite.js --port 9527     # 或 pnpm dev
+node node_modules/vite/bin/vite.js --port 9527
 ```
 
 浏览器打开 `http://localhost:9527`。

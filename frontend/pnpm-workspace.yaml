@@ -1,0 +1,11 @@
+# pnpm 11 配置
+#
+# esbuild 与 vue-demi 需要执行 postinstall 脚本（编译二进制 / 切换 Vue 版本适配层）。
+# pnpm 11 默认拦截依赖的构建脚本，必须在这里显式放行，否则 `pnpm install`
+# 会以退出码 1 结束（报 ERR_PNPM_IGNORED_BUILDS），让人误以为安装失败。
+#
+# 注意：键名是 allowBuilds，不是旧版的 onlyBuiltDependencies；
+# 且 pnpm 11 不再读 package.json 里的 pnpm 字段。
+allowBuilds:
+  esbuild: true
+  vue-demi: true
