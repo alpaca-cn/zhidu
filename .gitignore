@@ -1,0 +1,93 @@
+﻿# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.iml
+
+# ---- 密钥与本地配置（**绝对不能进仓库**）----
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+application-local.yml
+application-secret.yml
+
+# ---- Java ----
+backend-java/target/
+backend-java/build/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.log
+
+# ---- Node / 前端 ----
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/test-results/
+frontend/playwright-report/
+pnpm-debug.log*
+npm-debug.log*
+yarn-error.log*
+.eslintcache
+*.tsbuildinfo
+
+# ---- Go ----
+edge-go/bin/
+edge-go/tmp/
+edge-go/vendor/
+*.exe
+*.test
+*.out
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- 数据与产物（大文件不进仓库）----
+shared-data/*
+!shared-data/README.md
+docs/screenshots/*.mp4
+*.zip
+*.mp4
+
+# ---- 操作系统 / 临时 ----
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
