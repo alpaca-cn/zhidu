@@ -162,6 +162,19 @@ zhidu/
 
 ---
 
+## ⚠️ 重要约束：参考项目只读
+
+本项目的参考实现位于 **`E:\idea\program\PaiSmart`**（赛前已有代码库）。
+
+**该目录只读，禁止任何修改**：不修改文件、不新建文件、不执行任何 git 写操作（add/commit/checkout/reset）、不跑构建命令。
+
+所有开发都在 **`E:\idea\program\zhidu`**（本仓库）进行。
+
+自查方法：在 PaiSmart 目录下执行 `git status`，应始终显示 `nothing to commit, working tree clean`。
+详见 [docs/约束-PaiSmart只读不改.md](docs/约束-PaiSmart只读不改.md)。
+
+---
+
 ## 代码来源与新增内容
 
 本项目基于团队赛前已有的 **PaiSmart** 代码库（Apache License 2.0）二次开发。该代码库位于团队成员本地，未公开发布。

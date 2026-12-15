@@ -61,6 +61,23 @@ git push -u origin main
 
 ---
 
+## ⛔ 绝对禁止：修改 PaiSmart
+
+**`E:\idea\program\PaiSmart` 只读，任何人不得修改。**
+
+| 允许 | 禁止 |
+|---|---|
+| 读源码、看结构 | 改文件、建文件、删文件 |
+| `git log` / `git status`（只读命令） | 任何 git 写操作 |
+| — | 跑 `mvn` / `pnpm` / `docker compose`（会产生 target/、node_modules/ 等） |
+
+所有代码写在 **`E:\idea\program\zhidu`**。
+
+自查：在 PaiSmart 目录跑 `git status`，必须是 `nothing to commit, working tree clean`。
+详见 [docs/约束-PaiSmart只读不改.md](docs/约束-PaiSmart只读不改.md)。
+
+---
+
 ## 三、分工与目录归属（**最关键：不重叠**）
 
 每个人**只在自己目录里改**，这样天然不冲突：
