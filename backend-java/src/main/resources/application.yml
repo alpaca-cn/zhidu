@@ -1,15 +1,26 @@
 server:
   port: 8081
+  # SSE 长连接需要，避免 Tomcat 过早断流
+  tomcat:
+    connection-timeout: 300s
 
 spring:
   application:
     name: zhidu-backend
-  # 数据源在 D1 接入；先用最小配置保证能启动
+  # D1 阶段：数据源与 JPA 由杨斌接入，先保持最小可启动
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
       - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
 
+internal:
+  # 与 Python 侧 INTERNAL_TOKEN 保持一致；留空则不校验（仅本地开发）
+  token: ${INTERNAL_TOKEN:}
+  # D1 上午 true：工具接口返回假数据，便于另外两人并行联调
+  # D1 下午杨斌接入真实检索后改为 false
+  mock-enabled: true
+
 logging:
   level:
     com.zhidu: DEBUG
+    org.springframework.web: INFO
