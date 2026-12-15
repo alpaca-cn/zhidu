@@ -9,8 +9,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -213,18 +211,9 @@ public class ToolMockController {
                 "note", "self".equals(scope) ? "个人学情数据" : "班级维度数据已脱敏"));
     }
 
-    @PostMapping("/review-plans")
-    public ApiResponse<Map<String, Object>> createReviewPlan(
-            @RequestBody Map<String, Object> body,
-            @RequestHeader(name = "X-Internal-Token", required = false) String token) {
-
-        checkToken(token);
-        String planId = "plan_" + (System.currentTimeMillis() % 1000000);
-        return ApiResponse.ok(Map.of(
-                "planId", planId,
-                "mock", true,
-                "note", "D3 接入真实写入 review_plans 表"));
-    }
+    // POST /internal/v1/review-plans 已由 InternalReviewController 真实实现。
+    // 这里不能保留 mock 版本：两个 @PostMapping 映射同一路径，
+    // Spring 启动时直接报 "Ambiguous mapping"，应用起不来。
 
     // ================================================================
     // mock 数据（仅 internal.mock-enabled=true 时使用）
@@ -257,7 +246,10 @@ public class ToolMockController {
             return;
         }
         if (!internalToken.equals(token)) {
-            throw new IllegalArgumentException("FORBIDDEN: 内网令牌无效");
+            // 用 ForbiddenException（403）而不是 IllegalArgumentException（400）：
+            // "令牌无效"是权限问题，不是参数写错。混成 400 会让 Python 侧
+            // 把鉴权失败当成请求格式问题去重试，永远重试不成功。
+            throw new com.zhidu.service.auth.CurrentUser.ForbiddenException("内网令牌无效");
         }
     }
 }
