@@ -60,6 +60,33 @@ internal:
   # 接入真实检索后改为 false（检索走 MysqlMemorySearchBackend）
   mock-enabled: ${INTERNAL_MOCK:false}
 
+# ---- JWT ----
+jwt:
+  # 本地开发默认值：让队友拉代码后能直接起服务，不必先配环境变量。
+  # 启动时如果检测到用的是这个值，会打一条 WARN 提醒——
+  # "能跑"和"忘了改就上线"是两件事，用告警把它们分开。
+  secret: ${JWT_SECRET:zhidu-local-dev-secret-please-change-in-prod-32bytes}
+  ttl-minutes: ${JWT_TTL_MINUTES:720}
+  issuer: ${JWT_ISSUER:zhidu}
+
+# ---- Python Agent ----
+agent:
+  base-url: ${AGENT_BASE_URL:http://127.0.0.1:8090}
+  connect-timeout-seconds: ${AGENT_CONNECT_TIMEOUT:5}
+  # LLM 生成慢，读超时给足；超时后前端会收到 UPSTREAM_UNAVAILABLE 并可重试
+  request-timeout-seconds: ${AGENT_REQUEST_TIMEOUT:180}
+
+# ---- 复习生成 ----
+review:
+  # rule：规则抽取（零依赖，断网可用，默认）
+  # llm：交给 Python Agent 的 extract_exam_points
+  extract-mode: ${REVIEW_EXTRACT_MODE:rule}
+
+# ---- CORS ----
+cors:
+  # 前端 dev server。线上同源部署时留空即可（同源不需要 CORS）
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:9527,http://127.0.0.1:9527}
+
 logging:
   level:
     com.zhidu: DEBUG
