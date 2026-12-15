@@ -1,12 +1,11 @@
 """工具：创建复习计划（写操作，需人工确认）。
 
-数据来源：Java 的 /internal/v1/tools/review-plan。
+RESTful 接口：POST /internal/v1/review-plans（集合资源 + POST 创建）
 
 **这是写操作**，必须出现在 skill 的 confirm 列表里。
 Agent 循环会先发 confirm.required 帧，等用户确认后才真正调用。
 
-**合规约束**：AI 生成的计划必须由学生确认后才落库，
-不能自动写入——这是"AI 输出不作为唯一依据"的落实。
+**合规约束**：AI 生成的计划必须由学生确认后才落库。
 """
 
 from __future__ import annotations
@@ -25,9 +24,7 @@ async def create_review_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResu
     if not course_id:
         return ToolResult(ok=False, error="INVALID_ARGUMENT: 缺少 courseId", summary="缺少课程信息")
 
-    days = args.get("days")
     items = args.get("items")
-
     if not items or not isinstance(items, list):
         return ToolResult(
             ok=False,
@@ -46,11 +43,11 @@ async def create_review_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResu
 
     try:
         data = await upstream.post(
-            "/internal/v1/tools/review-plan",
+            "/internal/v1/review-plans",
             {
                 "studentId": target_student,
                 "courseId": course_id,
-                "days": days,
+                "days": args.get("days"),
                 "dailyMinutes": args.get("dailyMinutes"),
                 "items": items,
             },
@@ -58,10 +55,9 @@ async def create_review_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResu
     except upstream.UpstreamError as e:
         return ToolResult(ok=False, error=str(e), summary="计划保存失败")
 
-    plan_id = data.get("planId")
     return ToolResult(
         ok=True,
-        data={"planId": plan_id, "dayCount": len(items)},
+        data={"planId": data.get("planId"), "dayCount": len(items)},
         summary=f"计划已保存（{len(items)} 天）",
     )
 

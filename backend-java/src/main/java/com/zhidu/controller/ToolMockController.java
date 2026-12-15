@@ -1,9 +1,10 @@
 package com.zhidu.controller;
 
 import java.util.List;
+import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -16,126 +17,118 @@ import com.zhidu.common.ApiResponse.Citation;
 import com.zhidu.common.ApiResponse.SearchResult;
 
 /**
- * 内网工具接口（供 Python Agent 调用）。
+ * 内网数据接口（供 Python Agent 调用）。
  *
- * <p><b>D1 上午：这些接口返回固定假数据</b>，目的是让何家劲的 WebSocket 和
- * 江正雨的 Agent 循环今天上午就能联调，不用等真检索链路做完。
+ * <p><b>RESTful 设计</b>：资源用名词 + 路径参数，动作交给 HTTP 方法。
+ * <pre>
+ * GET  /internal/v1/courses/{courseId}/materials?q=&limit=   检索课程资料
+ * GET  /internal/v1/courses/{courseId}/outline               课程大纲
+ * GET  /internal/v1/courses/{courseId}/assignments           作业列表
+ * GET  /internal/v1/courses/{courseId}/stats?scope=&studentId= 学情统计
+ * POST /internal/v1/review-plans                             创建复习计划
+ * </pre>
  *
- * <p><b>D1 下午：杨斌把这里的实现换成真实的 SearchBackend + 数据库查询</b>，
- * <b>接口契约完全不变</b>——这正是先做 mock 的价值：三个人并行，不互相阻塞。
+ * <p><b>与 PaiSmart 的差别</b>：PaiSmart 是 {@code /api/v1/search/hybrid} + query 参数，
+ * 那是 RPC 风格。本项目的工具接口统一按 REST 组织，课程作为路径上的父资源，
+ * 这样 {@code /courses/1/materials} 一眼能看出"1 号课程的资料"。
  *
- * <p>假数据取材于真实课件《操作系统》第 3 章「处理机调度与死锁」，
- * 页码与内容都是真实的，替换实现后前端不用改任何东西。
- *
- * <p>鉴权：{@code X-Internal-Token} 头，与 Python 侧 {@code INTERNAL_TOKEN} 一致。
+ * <p><b>D1 上午：返回固定假数据</b>，让何家劲的 WebSocket 和江正雨的 Agent
+ * 今天上午就能联调。D1 下午杨斌替换实现，<b>URL 与响应结构完全不变</b>。
  */
 @RestController
-@RequestMapping("/internal/v1/tools")
+@RequestMapping("/internal/v1")
 public class ToolMockController {
 
-    @Value("${internal.token:}")
+    @org.springframework.beans.factory.annotation.Value("${internal.token:}")
     private String internalToken;
 
-    /** 是否返回 mock 数据。D1 下午替换实现后置为 false。 */
-    @Value("${internal.mock-enabled:true}")
-    private boolean mockEnabled;
-
     // ================================================================
-    // 工具 1：检索课程资料（最重要，江正雨的 Agent 主要靠它）
+    // 课程资料（检索）
     // ================================================================
 
-    @GetMapping("/course-material")
-    public ApiResponse<SearchResult> courseMaterial(
+    @GetMapping("/courses/{courseId}/materials")
+    public ApiResponse<SearchResult> materials(
+            @PathVariable String courseId,
             @RequestParam(name = "q", required = false) String query,
-            @RequestParam(name = "courseId", required = false) String courseId,
-            @RequestParam(name = "topK", defaultValue = "6") int topK,
+            @RequestParam(name = "limit", defaultValue = "6") int limit,
+            @RequestParam(name = "folderId", required = false) String folderId,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
-
-        // 模拟检索延迟，让前端能看出"正在检索"状态
         sleepQuietly(180);
 
         if (query == null || query.isBlank()) {
             return ApiResponse.ok(SearchResult.of(List.of()));
         }
 
-        List<Citation> mock = mockCitations().stream().limit(Math.max(1, Math.min(topK, 10))).toList();
-        // 按查询词简单过滤：命中"死锁/必要条件"返回第一条，否则全给
-        // 这一步是为了让演示时不同提问能出不同结果，看起来像真的
-        List<Citation> filtered = mock;
-        if (query.contains("银行家") || query.contains("避免")) {
-            filtered = mock.stream().filter(c -> c.snippet().contains("银行家")).toList();
-            if (filtered.isEmpty()) {
-                filtered = mock;
-            }
-        } else if (query.contains("调度") || query.contains("时间片")) {
-            filtered = mock.stream().filter(c -> c.snippet().contains("调度")).toList();
-            if (filtered.isEmpty()) {
-                filtered = mock;
-            }
-        }
-
-        return ApiResponse.ok(new SearchResult(filtered, filtered.size(), null));
+        List<Citation> pool = mockCitations();
+        List<Citation> filtered = filterByQuery(pool, query);
+        List<Citation> limited = filtered.stream().limit(Math.max(1, Math.min(limit, 10))).toList();
+        return ApiResponse.ok(new SearchResult(limited, limited.size(), null));
     }
 
     // ================================================================
-    // 工具 2：课程大纲
+    // 课程大纲
     // ================================================================
 
-    @GetMapping("/course-outline")
-    public ApiResponse<Object> courseOutline(
-            @RequestParam(name = "courseId", required = false) String courseId,
+    @GetMapping("/courses/{courseId}/outline")
+    public ApiResponse<Map<String, Object>> outline(
+            @PathVariable String courseId,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
         sleepQuietly(80);
 
-        return ApiResponse.ok(new Object() {
-            public final String courseName = "操作系统";
-            public final List<Object> chapters = List.of(
-                    chapter(1, "操作系统引论", List.of("OS 定义与功能", "并发与共享")),
-                    chapter(2, "进程的描述与控制", List.of("PCB", "进程状态转换", "进程同步", "PV 操作")),
-                    chapter(3, "处理机调度与死锁", List.of(
-                            "调度算法", "死锁的四个必要条件", "预防死锁",
-                            "银行家算法", "死锁的检测与解除")),
-                    chapter(4, "存储器管理", List.of("连续分配", "分页", "分段", "页表")),
-                    chapter(5, "虚拟存储器", List.of("请求分页", "页面置换算法", "抖动")),
-                    chapter(6, "输入输出系统", List.of("I/O 控制方式", "缓冲", "磁盘调度")),
-                    chapter(7, "文件管理", List.of("文件结构", "目录", "共享与保护")),
-                    chapter(8, "磁盘存储器管理", List.of("磁盘结构", "RAID"))
-            );
-        });
+        return ApiResponse.ok(Map.of(
+                "courseId", courseId,
+                "courseName", "操作系统",
+                "chapters", List.of(
+                        chapter(1, "操作系统引论", List.of("OS 定义与功能", "并发与共享")),
+                        chapter(2, "进程的描述与控制", List.of("PCB", "进程状态转换", "进程同步", "PV 操作")),
+                        chapter(3, "处理机调度与死锁", List.of(
+                                "调度算法", "死锁的四个必要条件", "预防死锁",
+                                "银行家算法", "死锁的检测与解除")),
+                        chapter(4, "存储器管理", List.of("连续分配", "分页", "分段", "页表")),
+                        chapter(5, "虚拟存储器", List.of("请求分页", "页面置换算法", "抖动")),
+                        chapter(6, "输入输出系统", List.of("I/O 控制方式", "缓冲", "磁盘调度")),
+                        chapter(7, "文件管理", List.of("文件结构", "目录", "共享与保护")),
+                        chapter(8, "磁盘存储器管理", List.of("磁盘结构", "RAID"))
+                )));
     }
 
     // ================================================================
-    // 工具 3：作业列表
+    // 作业
     // ================================================================
 
-    @GetMapping("/assignments")
-    public ApiResponse<Object> assignments(
-            @RequestParam(name = "courseId", required = false) String courseId,
+    @GetMapping("/courses/{courseId}/assignments")
+    public ApiResponse<Map<String, Object>> assignments(
+            @PathVariable String courseId,
             @RequestParam(name = "status", defaultValue = "open") String status,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
         sleepQuietly(60);
 
-        return ApiResponse.ok(new Object() {
-            public final List<Object> items = List.of(
-                    assignment("a1", "实验一：进程调度算法实现", "2026-12-18T23:59:00"),
-                    assignment("a2", "作业二：银行家算法计算题", "2026-12-22T23:59:00")
-            );
-        });
+        return ApiResponse.ok(Map.of(
+                "courseId", courseId,
+                "items", List.of(
+                        Map.of("id", "a1",
+                                "title", "实验一：进程调度算法实现",
+                                "dueAt", "2026-12-18T23:59:00",
+                                "type", "LAB"),
+                        Map.of("id", "a2",
+                                "title", "作业二：银行家算法计算题",
+                                "dueAt", "2026-12-22T23:59:00",
+                                "type", "HOMEWORK"))));
     }
 
     // ================================================================
-    // 工具 4：学情统计
+    // 学情统计
     // ================================================================
 
-    @GetMapping("/learning-stats")
-    public ApiResponse<Object> learningStats(
-            @RequestParam(name = "courseId", required = false) String courseId,
+    @GetMapping("/courses/{courseId}/stats")
+    public ApiResponse<Map<String, Object>> stats(
+            @PathVariable String courseId,
             @RequestParam(name = "scope", defaultValue = "self") String scope,
             @RequestParam(name = "studentId", required = false) String studentId,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
@@ -143,53 +136,53 @@ public class ToolMockController {
         checkToken(token);
         sleepQuietly(100);
 
-        return ApiResponse.ok(new Object() {
-            public final double avg = 76.5;
-            public final List<Object> weakPoints = List.of(
-                    weakPoint("死锁的四个必要条件", 0.42),
-                    weakPoint("银行家算法的安全性检查", 0.38),
-                    weakPoint("页面置换算法", 0.61)
-            );
-            public final List<Object> trend = List.of(
-                    trendItem("2026-W48", 71.0),
-                    trendItem("2026-W49", 74.5),
-                    trendItem("2026-W50", 76.5)
-            );
-            public final String note = "班级维度数据已脱敏，仅返回聚合值与伪名";
-        });
+        return ApiResponse.ok(Map.of(
+                "courseId", courseId,
+                "scope", scope,
+                "avg", 76.5,
+                "weakPoints", List.of(
+                        Map.of("knowledgePoint", "死锁的四个必要条件", "masteryScore", 0.42),
+                        Map.of("knowledgePoint", "银行家算法的安全性检查", "masteryScore", 0.38),
+                        Map.of("knowledgePoint", "页面置换算法", "masteryScore", 0.61)),
+                "trend", List.of(
+                        Map.of("week", "2026-W48", "score", 71.0),
+                        Map.of("week", "2026-W49", "score", 74.5),
+                        Map.of("week", "2026-W50", "score", 76.5)),
+                // 合规：班级维度只返回聚合与伪名
+                "note", scope.equals("class")
+                        ? "班级维度数据已脱敏，仅返回聚合值与伪名"
+                        : "个人学情数据"));
     }
 
     // ================================================================
-    // 工具 5：创建复习计划（写操作）
+    // 复习计划（集合资源，POST 创建）
     // ================================================================
 
-    @PostMapping("/review-plan")
-    public ApiResponse<Object> createReviewPlan(
-            @RequestBody java.util.Map<String, Object> body,
+    @PostMapping("/review-plans")
+    public ApiResponse<Map<String, Object>> createReviewPlan(
+            @RequestBody Map<String, Object> body,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
         sleepQuietly(120);
 
-        // mock 实现不落库，只回一个假 planId
-        // D3 由何家劲换成真实写入 review_plans 表
-        String planId = "plan_mock_" + System.currentTimeMillis() % 100000;
-        return ApiResponse.ok(new Object() {
-            public final String planId2 = planId;
-            public final boolean mock = true;
-            public final String note = "mock 实现，未落库；D3 替换为真实写入";
-        });
+        // mock 不落库，只回一个假 planId。D3 由何家劲换成真实写入。
+        String planId = "plan_mock_" + (System.currentTimeMillis() % 100000);
+        return ApiResponse.ok(Map.of(
+                "planId", planId,
+                "mock", true,
+                "note", "mock 实现，未落库；D3 替换为真实写入 review_plans 表"));
     }
 
     // ================================================================
-    // 辅助：mock 数据
+    // mock 数据
     // ================================================================
 
     /**
-     * 真实课件片段（来自《操作系统》第 3 章 PPTX，页码真实）。
+     * 真实课件片段（《操作系统》第 3 章，页码真实）。
      *
-     * <p>用真实内容而不是 lorem ipsum，是为了让江正雨调 prompt 时能看到
-     * 真实的中文学术文本，避免联调后期才发现 prompt 不适配。
+     * <p>用真实内容而非占位文本，是为了让江正雨调 prompt 时看到真实中文学术
+     * 文本，避免联调后期才发现 prompt 不适配。
      */
     private List<Citation> mockCitations() {
         return List.of(
@@ -201,8 +194,7 @@ public class ToolMockController {
                         "c_001", "d_001"),
                 new Citation("2", "第3章 处理机调度与死锁.pptx", 118, 0.854,
                         "银行家算法是一种避免死锁的算法。在资源分配前，先判断系统是否处于安全状态："
-                                + "若存在一个安全序列使所有进程都能顺利完成，则分配是安全的；"
-                                + "否则暂不分配，让请求进程等待。",
+                                + "若存在一个安全序列使所有进程都能顺利完成，则分配是安全的；否则暂不分配，让请求进程等待。",
                         "c_002", "d_001"),
                 new Citation("3", "第3章 处理机调度与死锁.pptx", 150, 0.734,
                         "死锁的检测与解除：通过资源分配图化简判断是否存在环路。"
@@ -214,48 +206,37 @@ public class ToolMockController {
                         "c_004", "d_001"),
                 new Citation("5", "第4章 存储器管理1.pptx", 22, 0.488,
                         "分页存储管理将逻辑地址空间分成大小相等的页，通过页表实现逻辑地址到物理地址的转换。",
-                        "c_005", "d_002")
-        );
+                        "c_005", "d_002"));
     }
 
-    private static Object chapter(int no, String title, List<String> points) {
-        return new Object() {
-            public final int chapterNo = no;
-            public final String chapterTitle = title;
-            public final List<String> knowledgePoints = points;
-        };
+    /** 按关键词分流，让不同提问返回不同结果——固定返回同一批反而假。 */
+    private List<Citation> filterByQuery(List<Citation> pool, String query) {
+        if (query.contains("银行家") || query.contains("避免")) {
+            List<Citation> r = pool.stream().filter(c -> c.snippet().contains("银行家")).toList();
+            return r.isEmpty() ? pool : r;
+        }
+        if (query.contains("调度") || query.contains("时间片")) {
+            List<Citation> r = pool.stream().filter(c -> c.snippet().contains("调度")).toList();
+            return r.isEmpty() ? pool : r;
+        }
+        if (query.contains("分页") || query.contains("地址")) {
+            List<Citation> r = pool.stream().filter(c -> c.snippet().contains("分页")).toList();
+            return r.isEmpty() ? pool : r;
+        }
+        return pool;
     }
 
-    private static Object assignment(String id, String title, String dueAt) {
-        return new Object() {
-            public final String assignmentId = id;
-            public final String assignmentTitle = title;
-            public final String dueTime = dueAt;
-        };
-    }
-
-    private static Object weakPoint(String k, double score) {
-        return new Object() {
-            public final String knowledgePoint = k;
-            public final double masteryScore = score;
-        };
-    }
-
-    private static Object trendItem(String week, double score) {
-        return new Object() {
-            public final String weekLabel = week;
-            public final double avgScore = score;
-        };
+    private static Map<String, Object> chapter(int no, String title, List<String> points) {
+        return Map.of("no", no, "title", title, "knowledgePoints", points);
     }
 
     // ================================================================
-    // 辅助：鉴权与延迟
+    // 辅助
     // ================================================================
 
     private void checkToken(String token) {
         if (internalToken == null || internalToken.isBlank()) {
-            // 未配置令牌时放行（本地开发）
-            return;
+            return; // 未配置时放行（本地开发）
         }
         if (!internalToken.equals(token)) {
             throw new IllegalArgumentException("FORBIDDEN: 内网令牌无效");

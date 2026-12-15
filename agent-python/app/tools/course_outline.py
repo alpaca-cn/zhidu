@@ -1,7 +1,6 @@
 """工具：读课程大纲。
 
-数据来源：Java 的 /internal/v1/tools/course-outline。
-D0 为骨架实现——Java 侧接口未就绪时返回 ok=False，不打断循环。
+RESTful 接口：GET /internal/v1/courses/{courseId}/outline
 """
 
 from __future__ import annotations
@@ -21,21 +20,14 @@ async def get_course_outline(args: dict[str, Any], ctx: ToolContext) -> ToolResu
         return ToolResult(ok=False, error="INVALID_ARGUMENT: 缺少 courseId", summary="缺少课程信息")
 
     try:
-        data = await upstream.get(
-            "/internal/v1/tools/course-outline", params={"courseId": course_id}
-        )
+        data = await upstream.get(f"/internal/v1/courses/{course_id}/outline")
     except upstream.UpstreamError as e:
-        # D1 前 Java 侧可能还没实现，如实返回而不是抛异常
-        return ToolResult(
-            ok=False,
-            error=str(e),
-            summary="课程大纲接口暂不可用",
-        )
+        return ToolResult(ok=False, error=str(e), summary="课程大纲接口暂不可用")
 
     chapters = data.get("chapters", [])
     return ToolResult(
         ok=True,
-        data={"chapters": chapters},
+        data={"courseName": data.get("courseName"), "chapters": chapters},
         summary=f"读取到 {len(chapters)} 个章节",
     )
 

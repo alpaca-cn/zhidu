@@ -1,6 +1,6 @@
 """工具：列作业。
 
-数据来源：Java 的 /internal/v1/tools/assignments。
+RESTful 接口：GET /internal/v1/courses/{courseId}/assignments?status=
 """
 
 from __future__ import annotations
@@ -23,8 +23,7 @@ async def list_assignments(args: dict[str, Any], ctx: ToolContext) -> ToolResult
 
     try:
         data = await upstream.get(
-            "/internal/v1/tools/assignments",
-            params={"courseId": course_id, "status": status},
+            f"/internal/v1/courses/{course_id}/assignments", params={"status": status}
         )
     except upstream.UpstreamError as e:
         return ToolResult(ok=False, error=str(e), summary="作业接口暂不可用")

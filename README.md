@@ -98,9 +98,19 @@ docker exec -i zhidu-mysql mysql -uroot -pzhidu123456 zhidu < scripts/init-schem
 **Java 主服务（:8081）**
 
 ```bash
+# 推荐：打包后用 java -jar 启动（比 mvn spring-boot:run 稳，不会随终端退出）
 cd backend-java
-mvn -Dmaven.repo.local="$HOME/.m2/repository" spring-boot:run
+mvn -Dmaven.repo.local="$HOME/.m2/repository" package -DskipTests
+java -jar target/zhidu-backend-0.1.0-SNAPSHOT.jar
+
+# 或者用一键脚本（自动清理旧进程 + 等待就绪）
+bash ../scripts/start-java.sh
 ```
+
+> **WSL 下必加 `-Dmaven.repo.local="$HOME/.m2/repository"`**，
+> 否则会因全局 settings.xml 里的 Windows 路径而找不到依赖，
+> 报一堆 `package org.springframework.boot does not exist`。
+> 详见 `docs/踩坑记录-Maven在WSL下的localRepo问题.md`。
 
 **Python Agent（:8090）**
 

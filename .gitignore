@@ -22,6 +22,9 @@ application-secret.yml
 
 # ---- Java ----
 # Maven 在 WSL 下的畸形目录（settings.xml 里写的是 Windows 路径）
+backend-java/C*maven*mvn-repo/
+backend-java/C*Usersalpaca/
+C*maven*mvn-repo/
 backend-java/E*maven*mvn-repo/
 E*maven*mvn-repo/
 backend-java/target/

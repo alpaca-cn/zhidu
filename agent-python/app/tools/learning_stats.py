@@ -1,9 +1,8 @@
 """工具：学情统计。
 
-数据来源：Java 的 /internal/v1/tools/learning-stats。
+RESTful 接口：GET /internal/v1/courses/{courseId}/stats?scope=&studentId=
 
-**合规约束**：scope=class 时只返回聚合值与伪名，绝不返回真实姓名或学号。
-这是赛题"不得暴露可识别个人身份信息"要求的代码级落实。
+**合规约束**：scope=class 时学生无权查询，且服务端只返回聚合值与伪名。
 """
 
 from __future__ import annotations
@@ -35,8 +34,8 @@ async def get_learning_stats(args: dict[str, Any], ctx: ToolContext) -> ToolResu
 
     try:
         data = await upstream.get(
-            "/internal/v1/tools/learning-stats",
-            params={"courseId": course_id, "scope": scope, "studentId": ctx.user_id},
+            f"/internal/v1/courses/{course_id}/stats",
+            params={"scope": scope, "studentId": ctx.user_id if scope == "self" else None},
         )
     except upstream.UpstreamError as e:
         return ToolResult(ok=False, error=str(e), summary="学情接口暂不可用")
@@ -48,8 +47,7 @@ async def get_learning_stats(args: dict[str, Any], ctx: ToolContext) -> ToolResu
             "avg": data.get("avg"),
             "weakPoints": weak,
             "trend": data.get("trend", []),
-            # 明确标注脱敏
-            "note": "班级维度数据已脱敏，仅返回聚合值与伪名",
+            "note": data.get("note"),
         },
         summary=f"识别到 {len(weak)} 个薄弱知识点",
     )

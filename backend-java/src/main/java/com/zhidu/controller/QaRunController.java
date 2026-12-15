@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,72 +21,75 @@ import com.zhidu.common.ApiResponse.Citation;
 /**
  * RAG 流式问答（D1 mock 版）。
  *
- * <p><b>这个端点的作用</b>：何家劲的 WebSocket 需要一条"会流式吐数据"的源头才能验证
- * 帧转发、seq 编号、断线重放。真链路（解析→向量化→检索→LLM）要到今天下午才能通。
+ * <p><b>RESTful 设计</b>：问答是"创建一个生成任务"的语义，所以用
+ * {@code POST /internal/v1/qa-runs}（集合资源 + POST 创建），
+ * 而不是 {@code /rag/stream} 这种动词路径。
  *
- * <p>所以这里先用固定数据模拟完整的 SSE 时序，<b>严格遵循线上契约</b>：
+ * <p>用 SSE 在同一次响应里流式返回，因为：
+ * <ul>
+ *   <li>创建与消费是同一次交互，拆成两个请求反而多一次往返</li>
+ *   <li>HTTP 响应的 body 本身就是流，符合 REST 的"资源表示"语义</li>
+ * </ul>
+ *
+ * <p><b>严格的 SSE 时序（硬契约）</b>：
  * <pre>
  * event: citation   ← 必须先于第一个 token
  * event: token      ← 逐字流出
  * event: done
  * </pre>
  *
- * <p>D1 下午杨斌把实现换成：真检索（MysqlMemorySearchBackend）+ 真 LLM
- * （走 AI STORE），<b>SSE 事件时序和字段完全不变</b>。
+ * <p>D1 下午杨斌替换为真检索 + 真 LLM，<b>URL 与事件时序完全不变</b>。
  */
 @RestController
-@RequestMapping("/internal/v1/rag")
-public class RagMockController {
+@RequestMapping("/internal/v1")
+public class QaRunController {
 
-    private static final Logger log = LoggerFactory.getLogger(RagMockController.class);
-
-    /** 模拟逐字输出的间隔（毫秒）。太快看不出流式效果，太慢演示难受。 */
+    private static final Logger log = LoggerFactory.getLogger(QaRunController.class);
     private static final long TOKEN_INTERVAL_MS = 35;
 
     private final ScheduledExecutorService scheduler =
             Executors.newScheduledThreadPool(2, r -> {
-                Thread t = new Thread(r, "rag-mock-sse");
+                Thread t = new Thread(r, "qa-run-sse");
                 t.setDaemon(true);
                 return t;
             });
 
     /**
-     * 流式问答。
+     * 创建一次问答运行，SSE 流式返回。
      *
-     * <p>请求体：{@code {"courseId":"1","question":"死锁的四个必要条件是什么","topK":6}}
+     * <p>请求体：{@code {"courseId":"1","question":"死锁的四个必要条件","limit":6}}
      */
-    @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(@RequestBody Map<String, Object> body) {
+    @PostMapping(value = "/qa-runs", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter createQaRun(@RequestBody Map<String, Object> body) {
         String question = String.valueOf(body.getOrDefault("question", ""));
-        log.info("[mock-rag] 收到提问: {}", question);
+        String courseId = String.valueOf(body.getOrDefault("courseId", ""));
+        log.info("[qa-run] course={} question={}", courseId, question);
 
-        // 超时设长一点，避免演示时被断
         SseEmitter emitter = new SseEmitter(180_000L);
-
-        emitter.onCompletion(() -> log.debug("[mock-rag] 完成"));
-        emitter.onTimeout(() -> log.warn("[mock-rag] 超时"));
-        emitter.onError(e -> log.warn("[mock-rag] 错误: {}", e.getMessage()));
+        emitter.onCompletion(() -> log.debug("[qa-run] 完成"));
+        emitter.onTimeout(() -> log.warn("[qa-run] 超时"));
+        emitter.onError(e -> log.warn("[qa-run] 错误: {}", e.getMessage()));
 
         scheduler.execute(() -> {
             try {
-                // ---------- 1. 先发引用 ----------
+                // 1. 先发引用（必须先于 token）
                 List<Citation> citations = pickCitations(question);
                 emitter.send(SseEmitter.event()
                         .name("citation")
                         .data(Map.of("citations", citations), MediaType.APPLICATION_JSON));
-                log.debug("[mock-rag] 已发 citation，{} 条", citations.size());
+                log.debug("[qa-run] citation {} 条", citations.size());
 
-                // ---------- 2. 逐字流式输出 ----------
+                // 2. 逐字流式输出
                 String answer = buildAnswer(question, citations);
                 for (int i = 0; i < answer.length(); i++) {
-                    String piece = String.valueOf(answer.charAt(i));
                     emitter.send(SseEmitter.event()
                             .name("token")
-                            .data(Map.of("t", piece), MediaType.APPLICATION_JSON));
+                            .data(Map.of("t", String.valueOf(answer.charAt(i))),
+                                    MediaType.APPLICATION_JSON));
                     Thread.sleep(TOKEN_INTERVAL_MS);
                 }
 
-                // ---------- 3. 收尾 ----------
+                // 3. 收尾
                 emitter.send(SseEmitter.event()
                         .name("done")
                         .data(Map.of(
@@ -98,13 +100,13 @@ public class RagMockController {
                 emitter.complete();
 
             } catch (IOException e) {
-                log.info("[mock-rag] 客户端断开: {}", e.getMessage());
+                log.info("[qa-run] 客户端断开: {}", e.getMessage());
                 emitter.completeWithError(e);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 emitter.completeWithError(e);
             } catch (Exception e) {
-                log.error("[mock-rag] 异常", e);
+                log.error("[qa-run] 异常", e);
                 trySendError(emitter, "INTERNAL", e.getMessage());
                 emitter.completeWithError(e);
             }
@@ -113,12 +115,6 @@ public class RagMockController {
         return emitter;
     }
 
-    /**
-     * 根据提问挑引用。
-     *
-     * <p>故意做了关键词分流，这样演示时不同提问能出不同引用，
-     * 看起来像真的在检索；固定返回同一批反而假。
-     */
     private List<Citation> pickCitations(String question) {
         List<Citation> all = List.of(
                 new Citation("1", "第3章 处理机调度与死锁.pptx", 93, 0.881,
@@ -146,7 +142,6 @@ public class RagMockController {
         return List.of(all.get(0), all.get(1));
     }
 
-    /** 生成一段看起来像真回答的文本。 */
     private String buildAnswer(String question, List<Citation> citations) {
         StringBuilder sb = new StringBuilder();
         if (question.contains("四个必要条件") || question.contains("死锁")) {
@@ -181,7 +176,7 @@ public class RagMockController {
                     .data(Map.of("code", code, "message", message == null ? "" : message),
                             MediaType.APPLICATION_JSON));
         } catch (IOException ignored) {
-            // 客户端已断开，忽略
+            // 客户端已断开
         }
     }
 }
