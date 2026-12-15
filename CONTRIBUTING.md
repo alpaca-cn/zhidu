@@ -1,4 +1,4 @@
-﻿# 协作方式（三人，6 天）
+# 协作方式（三人，6 天）
 
 > **结论先行**：用一个 GitHub 公共仓库 + 每人一条功能分支 + 每天合并到 `main`。
 > 不要「各自写 zip 互发」——那是灾难。
@@ -125,10 +125,24 @@ main            ← 稳定分支，只通过 merge 更新，不直接提交
 ### 早上：同步
 
 ```bash
-git checkout feat/m1-rag      # 切到自己的分支
-git pull origin feat/m1-rag   # 拉自己的更新（如果换了机器）
-git merge main                # 把 main 的最新进展合进来
+# 1. 先把远程 main 拉到本地
+git checkout main
+git pull origin main
+
+# 2. 切回自己的分支
+git checkout feat/m1-rag
+
+# 3. 把 main 的最新进展合进来
+git merge main
+
+# 4.（可选）把合并结果推回自己的远程分支
+git push origin feat/m1-rag
 ```
+
+> **别只 `git pull` 自己的分支**：队友（包括队长）的新提交都在 `main` 上，
+> 不 merge main 你永远拿不到。
+>
+> 这也是为什么 main 只接收合并——它是最新的"公共真相"。
 
 ### 白天：小步提交
 
