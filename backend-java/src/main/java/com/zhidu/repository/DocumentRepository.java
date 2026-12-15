@@ -17,6 +17,14 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, Long> 
     /** 按课程列出（教师视角）。 */
     List<DocumentEntity> findByCourseIdOrderByCreatedAtDesc(Long courseId);
 
+    /**
+     * 列出未关联课程的文档。
+     *
+     * <p>D1 阶段上传的文档可能没传 courseId，这类文档在演示时也要能看到，
+     * 否则课程页面会是空的。D2 接入完整课程体系后应去掉这个兜底。
+     */
+    List<DocumentEntity> findByCourseIdIsNullOrderByCreatedAtDesc();
+
     /** 按文件夹列出。 */
     List<DocumentEntity> findByFolderIdOrderByCreatedAtDesc(Long folderId);
 

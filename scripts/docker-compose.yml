@@ -15,10 +15,13 @@
       - --innodb-buffer-pool-size=128M
       - --max-connections=50
     ports:
-      - "3306:3306"
+      # 刻意不用 3306：本机装了 MySQL 的人 3306 常年被占，
+      # 用 13306（1+3306 的约定俗成）几乎不可能冲突。
+      # 真要改，在 scripts/.env 里设 MYSQL_HOST_PORT。
+      - "${MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ../scripts/init-schema.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./init-schema.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 10s
@@ -31,7 +34,8 @@
     restart: unless-stopped
     command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
     ports:
-      - "6379:6379"
+      # 同理避开 6379
+      - "${REDIS_HOST_PORT:-16379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -44,13 +48,17 @@
     image: minio/minio:RELEASE.2025-04-22T22-12-26Z
     container_name: zhidu-minio
     restart: unless-stopped
+    # D1 阶段文件不落对象存储（上传→解析→入库，原文件不保存），
+    # 所以默认不启动 MinIO。D2 做分片上传时用 --profile storage 启用。
+    profiles: ["storage"]
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      # 避开 9000/9001
+      - "${MINIO_HOST_PORT:-19000}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT:-19001}:9001"
     volumes:
       - minio-data:/data
 
@@ -60,18 +68,39 @@ volumes:
   minio-data:
 
 # ============================================================
-# 应用服务（Java / Python）不在本文件里，它们由各自目录启动。
-# 但如果要用容器跑，必须注意：
+# 端口一览（对外）
+# ============================================================
+#   MySQL   13306  → 容器内 3306
+#   Redis   16379  → 容器内 6379
+#   MinIO   19000  → 容器内 9000
+#   MinIO 控制台 19001 → 容器内 9001
 #
-#   Ollama 只监听宿主机 127.0.0.1，容器内默认网络访问不到
-#   （已验证 host.docker.internal / 172.17.0.1 全部失败）。
+# 为什么不用默认端口：
+#   装了 MySQL 的人 3306 常年被占，6379 也是 Redis 默认端口。
+#   用 1xxxx 前缀几乎不会冲突，而且一眼能看出是哪个服务。
 #
-#   唯一可行写法：
-#     services:
-#       java:
-#         network_mode: host     # 之后不能再写 ports:
-#         environment:
-#           OLLAMA_BASE_URL: http://127.0.0.1:11434
+# ============================================================
+# 端口还是冲突怎么办
+# ============================================================
+# 若启动报 "Bind for 0.0.0.0:13306 failed: port is already allocated"：
 #
-#   详见 docs/D0-环境验证记录.md §5
+#   做法 A（推荐）：改宿主机端口
+#     cd scripts && cp .env.example .env
+#     编辑 .env 里的 MYSQL_HOST_PORT=13307
+#     同步改 backend-java/.env 里的 MYSQL_PORT=13307
+#
+#   做法 B：复用你本机已有的 MySQL 8
+#     不启这个容器，直接导入建库脚本：
+#       mysql -uroot -p < scripts/init-schema.sql
+#     然后 backend-java/.env 指向你的实例端口
+#     ⚠️ 必须确认 my.cnf 里有 ngram_token_size=2，否则中文检索失效
+#
+# 更多见 README.md「数据库」一节和 docs/数据库说明.md
+# ============================================================
+
+# ============================================================
+# 应用服务（Java / Python）不在本文件里，由各自目录启动。
+# 若要用容器跑，注意 Ollama 只监听宿主机 127.0.0.1，
+# 容器内访问必须 network_mode: host（已验证 host.docker.internal 失败）。
+# 详见 docs/internal/D0-环境验证记录.md §5
 # ============================================================

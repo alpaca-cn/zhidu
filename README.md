@@ -84,14 +84,40 @@ wsl -e bash -c "cd /mnt/e/idea/program/zhidu/scripts && docker compose up -d"
 
 包含 MySQL（已开 ngram 分词）· Redis · MinIO。
 
-### 2. 建库
+### 2. 数据库
 
-首次启动容器会自动执行 `scripts/init-schema.sql`（19 张表 + 合成种子数据）。
-手动重建：
+首次启动容器会自动执行 `scripts/init-schema.sql`（19 张表 + 合成种子数据），正常情况**不用手动建库**。
+
+**验证起来了：**
 
 ```bash
-docker exec -i zhidu-mysql mysql -uroot -pzhidu123456 zhidu < scripts/init-schema.sql
+docker ps --filter name=zhidu-mysql          # 应该是 Up (healthy)
+docker exec -it zhidu-mysql mysql -uroot -pzhidu123456 zhidu -e "SHOW TABLES;"
 ```
+
+**端口 3306 被占用？** 本机已经有 MySQL 的人在这是最常见的问题。两种解法：
+
+```bash
+# 做法 A：改宿主机端口（推荐）
+cd scripts
+cp .env.example .env
+# 编辑 .env，把 MYSQL_HOST_PORT=3306 改成 3307
+docker compose up -d mysql
+# 然后改 backend-java/.env 里的 MYSQL_PORT=3307
+```
+
+```bash
+# 做法 B：直接复用你本机已装的 MySQL 8
+mysql -uroot -p < scripts/init-schema.sql
+# 然后改 backend-java/.env 指向你的实例
+```
+
+> ⚠️ 复用已有 MySQL 必须满足：版本 8.0+、字符集 utf8mb4、**`my.cnf` 里开了 `ngram_token_size=2`**。
+> 没开 ngram 的话中文全文检索会一条都查不到，且不会报错——这个坑很难排查。
+
+**完整说明（含 6 类故障排查、端口冲突、表结构、密码错乱修复）见 [docs/数据库说明.md](docs/数据库说明.md)。**
+
+---
 
 ### 3. 起两个服务
 
