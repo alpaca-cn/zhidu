@@ -175,6 +175,7 @@ zhidu/
 | [D0-环境验证记录](docs/internal/D0-环境验证记录.md) | 环境探针实测数据 |
 | [05-创作过程采集规范](docs/internal/05-创作过程记录采集规范.md) | 日志模板与截图清单 |
 | [每日节奏速查](docs/internal/每日节奏速查.md) | 打印贴墙的协作流程卡 |
+| [分支与提交规范](docs/internal/分支与提交规范.md) | 分支模型、提交格式、目录归属 |
 | [CONTRIBUTING](CONTRIBUTING.md) | 三个人怎么协作（必读） |
 
 ---

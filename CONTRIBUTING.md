@@ -106,59 +106,87 @@ git push -u origin main
 
 ---
 
-## 四、每天的 Git 流程（照抄这个节奏）
+## 四、每天的 Git 流程
 
-### 早上：拉最新
+### 分支模型：main 只接收合并
+
+```
+main            ← 稳定分支，只通过 merge 更新，不直接提交
+  ├── feat/m1-rag     杨斌：知识层（解析/切片/向量/检索/引用/SSE）
+  ├── feat/m2-biz     何家劲：业务层（账号/课程/文件夹/权限/复习排期/WS）
+  └── feat/m3-agent   江正雨：智能层（Agent 循环/工具/skill）
+```
+
+> **队长也要走 feat 分支。** 自己破例，队友就会跟着破例。
+>
+> 例外情况：只有「初始化仓库」「紧急修复 main 上的致命问题」可以直接提交 main，
+> 且必须在群里说明原因。
+
+### 早上：同步
 
 ```bash
-git checkout main
-git pull
-git checkout feat/m1-rag
-git rebase main        # 把 main 的新东西接过来
+git checkout feat/m1-rag      # 切到自己的分支
+git pull origin feat/m1-rag   # 拉自己的更新（如果换了机器）
+git merge main                # 把 main 的最新进展合进来
 ```
 
 ### 白天：小步提交
 
 ```bash
-git add backend-java/src/main/java/com/zhidu/search/
-git commit -m "feat(search): 加 MySQL ngram 关键词检索"
+git add backend-java/src/main/java/com/zhidu/service/parse/
+git commit -m "feat(parse): 加 PPTX 逐 slide 解析"
+git push origin feat/m1-rag   # 推到自己的远程分支
 ```
 
-**提交信息格式**（方便以后看 log 复盘）：
+**提交信息格式**：
 
 ```
 <类型>(<范围>): <做了什么>
+
 feat(rag): 加引用映射与页码定位
 fix(search): 修 ngram 查询在空串时报错
-docs(计划): 补 D2 闸门判定标准
+docs(契约): 补 SSE 帧时序说明
 chore(deps): 升级 tika 到 2.9.2
+refactor(parse): 解析器改为按格式分实现
+test(chunk): 补短页过滤的边界用例
 ```
 
 ### 晚上 22:30 站会前：合并到 main
 
 ```bash
+# 1. 先确保自己的分支是最新的
+git checkout feat/m1-rag
+git merge main
+
+# 2. 跑测试，必须全过才合并
+cd backend-java && mvn -Dmaven.repo.local="$HOME/.m2/repository" test
+
+# 3. 合并到 main
 git checkout main
-git pull
+git pull origin main
 git merge feat/m1-rag
-git push
+git push origin main
+
+# 4. 把 main 的新东西带给自己和队友的分支
+git checkout feat/m1-rag && git merge main
 ```
 
-**合并冲突怎么处理**：
+### 合并冲突怎么处理
 
-1. 如果冲突在你**自己的目录**里 → 你自己解
-2. 如果冲突在**别人的目录**或 `frontend/src/api/` → **停下，群里问一句**，不要自己硬解
-3. 解完 `git add <文件> && git commit && git push`
+1. 冲突在**自己的目录/包**里 → 自己解
+2. 冲突在**别人的包**或 `docs/08-接口契约.md` → **停下，群里问**
+3. 解完：`git add <文件> && git commit && git push`
 
-### 分支命名
+### 分支保护（GitHub 上配置一次即可）
 
-```
-feat/m1-rag        M1 的长期分支
-feat/m2-biz          M2 的长期分支
-feat/m3-agent       M3 的长期分支
-```
+`Settings → Branches → Add branch protection rule`
 
-> 6 天用**长期分支**而不是每次一个小分支——减少心智负担。
-> 只有一个人在自己的分支上工作，所以不会有"分支内冲突"。
+| 项 | 设置 | 原因 |
+|---|---|---|
+| Branch name pattern | `main` | — |
+| Do not allow force pushes | ✅ 勾选 | 防手滑 `push -f` 覆盖队友提交 |
+| Do not allow deletions | ✅ 勾选 | 防误删分支 |
+| Require a pull request | ❌ **不勾** | 6 天没时间走 PR 流程 |
 
 ---
 
