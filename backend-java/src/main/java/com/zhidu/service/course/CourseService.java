@@ -1,0 +1,325 @@
+package com.zhidu.service.course;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.zhidu.common.GlobalExceptionHandler.NotFoundException;
+import com.zhidu.entity.CourseEntity;
+import com.zhidu.entity.CourseMemberEntity;
+import com.zhidu.entity.UserEntity;
+import com.zhidu.repository.CourseMemberRepository;
+import com.zhidu.repository.CourseRepository;
+import com.zhidu.repository.DocumentRepository;
+import com.zhidu.repository.UserRepository;
+import com.zhidu.service.auth.CurrentUser;
+
+/**
+ * 课程与成员。
+ *
+ * <h3>建课为什么要同时写两张表</h3>
+ * {@code courses.teacher_id} 和 {@code course_members} 里的 TEACHER 记录
+ * 是同一个事实的两种表达。如果只写 courses，教师"我的课程"列表（走
+ * {@code course_members} 查）会是空的——他看不见自己刚建的课。
+ * 所以这两次写入必须在<b>同一事务</b>里，不能"先建课，稍后补成员"。
+ *
+ * <h3>邀请码</h3>
+ * 6 位大写字母 + 数字，去掉易混字符（0/O、1/I/L）。
+ * 学生拿到码才能加入，避免"猜课程 ID 就进课"。
+ * 码唯一性在库里由 {@code uk_invite} 保证，生成时先查一次降低碰撞概率，
+ * 极小概率的并发碰撞由唯一索引兜底。
+ */
+@Service
+public class CourseService {
+
+    private static final Logger log = LoggerFactory.getLogger(CourseService.class);
+
+    /** 去掉了 0/O/1/I/L 的字符集，减少口头传达时的歧义。 */
+    private static final char[] CODE_ALPHABET =
+            "ABCDEFGHJKMNPQRSTUVWXYZ23456789".toCharArray();
+
+    private static final int CODE_LENGTH = 6;
+    private static final int MAX_CODE_ATTEMPTS = 20;
+
+    private final SecureRandom random = new SecureRandom();
+
+    private final CourseRepository courseRepository;
+    private final CourseMemberRepository courseMemberRepository;
+    private final UserRepository userRepository;
+    private final DocumentRepository documentRepository;
+
+    public CourseService(CourseRepository courseRepository,
+                         CourseMemberRepository courseMemberRepository,
+                         UserRepository userRepository,
+                         DocumentRepository documentRepository) {
+        this.courseRepository = courseRepository;
+        this.courseMemberRepository = courseMemberRepository;
+        this.userRepository = userRepository;
+        this.documentRepository = documentRepository;
+    }
+
+    /** 课程列表项。 */
+    public record CourseBrief(Long id, String name, String code, String term,
+                              String role, String teacherName, long memberCount) {
+    }
+
+    /** 课程详情。 */
+    public record CourseDetail(Long id, String name, String code, String term,
+                               String teacherName, long memberCount, String inviteCode,
+                               long documentCount, String description) {
+    }
+
+    /** 成员项。 */
+    public record MemberView(Long userId, String name, String role) {
+    }
+
+    // ================================================================
+    // 查询
+    // ================================================================
+
+    /**
+     * 我的课程。
+     *
+     * <p>教师看到自己教的，学生看到自己加入的，都从 {@code course_members}
+     * 出发——这就是建课时必须写成员记录的原因。
+     */
+    @Transactional(readOnly = true)
+    public List<CourseBrief> myCourses(CurrentUser.Principal me) {
+        List<CourseMemberEntity> memberships = courseMemberRepository.findByUserId(me.userId());
+        if (memberships.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> courseIds = memberships.stream().map(CourseMemberEntity::getCourseId).toList();
+        List<CourseEntity> courses = courseRepository.findAllById(courseIds);
+
+        List<CourseBrief> out = new ArrayList<>(courses.size());
+        for (CourseEntity c : courses) {
+            CourseMemberEntity m = memberships.stream()
+                    .filter(x -> x.getCourseId().equals(c.getId()))
+                    .findFirst()
+                    .orElse(null);
+            String teacherName = userRepository.findById(c.getTeacherId())
+                    .map(u -> u.getRealName() == null ? u.getUsername() : u.getRealName())
+                    .orElse("未知教师");
+            out.add(new CourseBrief(
+                    c.getId(), c.getName(), c.getCode(), c.getTerm(),
+                    m == null ? "STUDENT" : m.getRole().name(),
+                    teacherName,
+                    courseMemberRepository.countByCourseId(c.getId())));
+        }
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public CourseEntity get(Long courseId) {
+        return courseRepository.findById(courseId)
+                .orElseThrow(() -> new NotFoundException("课程不存在: " + courseId));
+    }
+
+    /**
+     * 课程详情。
+     *
+     * <p>{@code inviteCode} 只给教师看：学生看到邀请码就能拉人进来，
+     * 而拉人应该是教师的行为。
+     */
+    @Transactional(readOnly = true)
+    public CourseDetail detail(Long courseId, CurrentUser.Principal me) {
+        CourseEntity c = get(courseId);
+        if (!me.isAdmin() && !courseMemberRepository.existsByCourseIdAndUserId(courseId, me.userId())) {
+            throw new CurrentUser.ForbiddenException("不是该课程成员");
+        }
+
+        String teacherName = userRepository.findById(c.getTeacherId())
+                .map(u -> u.getRealName() == null ? u.getUsername() : u.getRealName())
+                .orElse("未知教师");
+        boolean canSeeCode = me.isAdmin() || isTeacher(courseId, me.userId());
+
+        return new CourseDetail(
+                c.getId(), c.getName(), c.getCode(), c.getTerm(),
+                teacherName,
+                courseMemberRepository.countByCourseId(courseId),
+                canSeeCode ? c.getInviteCode() : null,
+                documentRepository.findByCourseIdOrderByCreatedAtDesc(courseId).size(),
+                c.getDescription());
+    }
+
+    @Transactional(readOnly = true)
+    public List<MemberView> members(Long courseId, CurrentUser.Principal me) {
+        if (!me.isAdmin() && !courseMemberRepository.existsByCourseIdAndUserId(courseId, me.userId())) {
+            throw new CurrentUser.ForbiddenException("不是该课程成员");
+        }
+        List<CourseMemberEntity> list = courseMemberRepository.findByCourseIdOrderByJoinedAtAsc(courseId);
+        List<MemberView> out = new ArrayList<>(list.size());
+        for (CourseMemberEntity m : list) {
+            String name = userRepository.findById(m.getUserId())
+                    .map(u -> u.getRealName() == null ? u.getUsername() : u.getRealName())
+                    .orElse("用户" + m.getUserId());
+            out.add(new MemberView(m.getUserId(), name, m.getRole().name()));
+        }
+        return out;
+    }
+
+    // ================================================================
+    // 写操作
+    // ================================================================
+
+    /**
+     * 建课。只有教师（或 ADMIN）能建。
+     *
+     * @return 新课程 id 与邀请码
+     */
+    @Transactional
+    public CourseEntity create(String name, String code, String term,
+                               String description, CurrentUser.Principal me) {
+        String courseName = name == null ? "" : name.trim();
+        if (courseName.isEmpty()) {
+            throw new IllegalArgumentException("课程名不能为空");
+        }
+        if (!me.isTeacher()) {
+            throw new CurrentUser.ForbiddenException("只有教师可以创建课程");
+        }
+
+        CourseEntity c = new CourseEntity();
+        c.setName(courseName);
+        c.setCode(code == null ? null : code.trim());
+        c.setTerm(term == null ? null : term.trim());
+        c.setDescription(description);
+        c.setTeacherId(me.userId());
+        c.setInviteCode(nextInviteCode());
+        c = courseRepository.save(c);
+
+        // 同一事务内写成员记录，否则"我的课程"列表看不到刚建的课
+        CourseMemberEntity m = new CourseMemberEntity();
+        m.setCourseId(c.getId());
+        m.setUserId(me.userId());
+        m.setRole(CourseMemberEntity.MemberRole.TEACHER);
+        courseMemberRepository.save(m);
+
+        log.info("建课 id={} name={} teacher={} invite={}",
+                c.getId(), courseName, me.userId(), c.getInviteCode());
+        return c;
+    }
+
+    /**
+     * 用邀请码加入课程。
+     *
+     * <p>两种调用形态：路径带 courseId（契约要求）或只给 inviteCode。
+     * 若同时给了 courseId 与 inviteCode，两个都要对——只校验码不校验课程
+     * 会让"用 A 课的码加到 B 课"成为可能。
+     */
+    @Transactional
+    public void join(Long courseId, String inviteCode, CurrentUser.Principal me) {
+        CourseEntity target;
+
+        if (inviteCode != null && !inviteCode.isBlank()) {
+            target = courseRepository.findByInviteCode(inviteCode.trim().toUpperCase())
+                    .orElseThrow(() -> new CurrentUser.ForbiddenException("邀请码无效"));
+            if (courseId != null && !target.getId().equals(courseId)) {
+                throw new CurrentUser.ForbiddenException("邀请码与课程不匹配");
+            }
+        } else {
+            if (courseId == null) {
+                throw new IllegalArgumentException("需要 courseId 或 inviteCode");
+            }
+            // 未给码时不放行：避免"猜 id 入课"。先确认课程存在，
+            // 让错误信息更准确（404 vs 400），再拒绝。
+            get(courseId);
+            throw new IllegalArgumentException("加入课程必须提供邀请码");
+        }
+
+        if (courseMemberRepository.existsByCourseIdAndUserId(target.getId(), me.userId())) {
+            throw new com.zhidu.service.auth.AuthService.ConflictException("你已经是该课程成员");
+        }
+
+        CourseMemberEntity m = new CourseMemberEntity();
+        m.setCourseId(target.getId());
+        m.setUserId(me.userId());
+        // 加入的人一律是学生；教师由建课产生或后续手工指派
+        m.setRole(CourseMemberEntity.MemberRole.STUDENT);
+        courseMemberRepository.save(m);
+
+        log.info("加入课程 course={} user={}", target.getId(), me.userId());
+    }
+
+    /**
+     * 教师按用户名添加成员（不依赖邀请码）。
+     *
+     * <p>邀请码适合学生自助加入；教师主动加人时用用户名更直接。
+     * 两个入口共存是因为两种场景都真实存在。
+     */
+    @Transactional
+    public Long addMember(Long courseId, String username, String role,
+                          CurrentUser.Principal me) {
+        get(courseId);
+        requireTeacher(courseId, me);
+
+        UserEntity u = userRepository.findByUsername(username == null ? "" : username.trim())
+                .orElseThrow(() -> new NotFoundException("用户不存在: " + username));
+
+        if (courseMemberRepository.existsByCourseIdAndUserId(courseId, u.getId())) {
+            throw new com.zhidu.service.auth.AuthService.ConflictException(
+                    "该用户已在课程中: " + username);
+        }
+
+        CourseMemberEntity m = new CourseMemberEntity();
+        m.setCourseId(courseId);
+        m.setUserId(u.getId());
+        m.setRole("TEACHER".equalsIgnoreCase(role)
+                ? CourseMemberEntity.MemberRole.TEACHER
+                : CourseMemberEntity.MemberRole.STUDENT);
+        courseMemberRepository.save(m);
+
+        log.info("教师加人 course={} user={} role={}", courseId, u.getId(), m.getRole());
+        return u.getId();
+    }
+
+    private void requireTeacher(Long courseId, CurrentUser.Principal me) {
+        if (me.isAdmin()) {
+            return;
+        }
+        CourseMemberEntity m = courseMemberRepository
+                .findByCourseIdAndUserId(courseId, me.userId())
+                .orElseThrow(() -> new CurrentUser.ForbiddenException("不是该课程成员"));
+        if (m.getRole() != CourseMemberEntity.MemberRole.TEACHER) {
+            throw new CurrentUser.ForbiddenException("只有课程教师可以添加成员");
+        }
+    }
+
+    private boolean isTeacher(Long courseId, Long userId) {
+        return courseMemberRepository.findByCourseIdAndUserId(courseId, userId)
+                .map(m -> m.getRole() == CourseMemberEntity.MemberRole.TEACHER)
+                .orElse(false);
+    }
+
+    /**
+     * 生成不重复的邀请码。
+     *
+     * <p>先查一次是为了给出可读的失败信息并减少无效 insert；
+     * 真正的唯一性保证是库里的 {@code uk_invite}。
+     * 并发下极小概率两个请求生成同一个码，后者会被唯一索引拒绝，
+     * 表现为 500——比"两个课程同码"安全得多。
+     */
+    private String nextInviteCode() {
+        for (int i = 0; i < MAX_CODE_ATTEMPTS; i++) {
+            String code = randomCode();
+            if (!courseRepository.existsByInviteCode(code)) {
+                return code;
+            }
+        }
+        throw new IllegalStateException("无法生成唯一邀请码，请稍后重试");
+    }
+
+    private String randomCode() {
+        StringBuilder sb = new StringBuilder(CODE_LENGTH);
+        for (int i = 0; i < CODE_LENGTH; i++) {
+            sb.append(CODE_ALPHABET[random.nextInt(CODE_ALPHABET.length)]);
+        }
+        return sb.toString();
+    }
+}

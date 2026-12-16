@@ -1,4 +1,4 @@
-﻿# 知渡 ZhiDu · 教师学生双端 RAG 教学支持系统
+# 知渡 ZhiDu · 教师学生双端 RAG 教学支持系统
 
 > 浙理 AI 校园黑客大赛 · 赛题一｜教育教学与学习支持
 > 一支三人小队，6 天（2026-12-14 ~ 12-20）从零到可演示。
@@ -7,7 +7,22 @@
 
 ## 一句话
 
-**给学习通装一个会查资料、会调工具、会说清楚出处、还会帮你排复习计划的助教。**
+**一个只认你老师资料、能说清每句答案出自第几页、还会按剩余天数帮你排复习计划的 AI 助教。**
+
+---
+
+## 与学习通的关系
+
+前面几版把定位写成「给学习通装一个助教」，这个说法会误导，这里说清楚：
+
+| | 说明 |
+|---|---|
+| **是独立系统** | 知渡是一个完整的 Web 应用，自带登录、课程、资料库、问答界面，**不调用学习通或任何第三方教学系统的接口** |
+| **形态参考了教学平台** | 课程 / 班级 / 资料库 / 作业这些是教学平台的通用形态，不是学习通独有 |
+| **为什么不只做一个问答框** | 因为"针对**这门课**的问答"需要两样东西做前提：**知识边界**（只查这门课的资料，不会串课）和**权限边界**（学生只看本班资料）。没有这层结构，RAG 就退化成一个无差别的文档问答 |
+| **差异在哪** | 教学平台的核心是**课程管理**，知渡的核心是**助教**——它替学生决定"今天该看哪几页、看完掌握没有" |
+
+> 一句话：**学习通管课程，知渡管学习。**
 
 ---
 
@@ -84,14 +99,40 @@ wsl -e bash -c "cd /mnt/e/idea/program/zhidu/scripts && docker compose up -d"
 
 包含 MySQL（已开 ngram 分词）· Redis · MinIO。
 
-### 2. 建库
+### 2. 数据库
 
-首次启动容器会自动执行 `scripts/init-schema.sql`（19 张表 + 合成种子数据）。
-手动重建：
+首次启动容器会自动执行 `scripts/init-schema.sql`（19 张表 + 合成种子数据），正常情况**不用手动建库**。
+
+**验证起来了：**
 
 ```bash
-docker exec -i zhidu-mysql mysql -uroot -pzhidu123456 zhidu < scripts/init-schema.sql
+docker ps --filter name=zhidu-mysql          # 应该是 Up (healthy)
+docker exec -it zhidu-mysql mysql -uroot -pzhidu123456 zhidu -e "SHOW TABLES;"
 ```
+
+**端口 3306 被占用？** 本机已经有 MySQL 的人在这是最常见的问题。两种解法：
+
+```bash
+# 做法 A：改宿主机端口（推荐）
+cd scripts
+cp .env.example .env
+# 编辑 .env，把 MYSQL_HOST_PORT=3306 改成 3307
+docker compose up -d mysql
+# 然后改 backend-java/.env 里的 MYSQL_PORT=3307
+```
+
+```bash
+# 做法 B：直接复用你本机已装的 MySQL 8
+mysql -uroot -p < scripts/init-schema.sql
+# 然后改 backend-java/.env 指向你的实例
+```
+
+> ⚠️ 复用已有 MySQL 必须满足：版本 8.0+、字符集 utf8mb4、**`my.cnf` 里开了 `ngram_token_size=2`**。
+> 没开 ngram 的话中文全文检索会一条都查不到，且不会报错——这个坑很难排查。
+
+**完整说明（含 6 类故障排查、端口冲突、表结构、密码错乱修复）见 [docs/数据库说明.md](docs/数据库说明.md)。**
+
+---
 
 ### 3. 起两个服务
 
@@ -175,6 +216,8 @@ zhidu/
 | [D0-环境验证记录](docs/internal/D0-环境验证记录.md) | 环境探针实测数据 |
 | [05-创作过程采集规范](docs/internal/05-创作过程记录采集规范.md) | 日志模板与截图清单 |
 | [每日节奏速查](docs/internal/每日节奏速查.md) | 打印贴墙的协作流程卡 |
+| [分支与提交规范](docs/internal/分支与提交规范.md) | 分支模型、提交格式、目录归属 |
+| [端口变更通知](docs/internal/端口变更通知.md) | 端口改 13306/16379，怎么正确拉取 |
 | [CONTRIBUTING](CONTRIBUTING.md) | 三个人怎么协作（必读） |
 
 ---

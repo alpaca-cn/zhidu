@@ -12,7 +12,7 @@ class RrfFusionTest {
     private final RrfFusion fusion = new RrfFusion();
 
     private ScoredChunk chunk(long id, double score, String source) {
-        return new ScoredChunk(id, 1L, "test.pptx", 1, "text-" + id, score, source);
+        return new ScoredChunk(id, 1L, 1L, "test.pptx", 1, "text-" + id, score, source);
     }
 
     @Test

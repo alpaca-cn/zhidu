@@ -1,0 +1,167 @@
+package com.zhidu.controller;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.zhidu.common.ApiResponse;
+import com.zhidu.entity.CourseEntity;
+import com.zhidu.service.auth.CurrentUser;
+import com.zhidu.service.course.AuthzService;
+import com.zhidu.service.course.CourseService;
+
+/**
+ * 课程与成员接口（docs/08 §3.2）。
+ *
+ * <pre>
+ * GET  /api/v1/courses                 我的课程
+ * POST /api/v1/courses                 建课（教师）
+ * GET  /api/v1/courses/{id}            课程详情
+ * POST /api/v1/courses/{id}/members    加入 / 添加成员
+ * GET  /api/v1/courses/{id}/members    成员列表
+ * </pre>
+ *
+ * <p>"加入课程"是向成员集合添加一个成员，所以是
+ * {@code POST /courses/{id}/members}，不是 {@code /courses/{id}/join}
+ * ——后者是动词，且把"资源"藏在路径名里。
+ */
+@RestController
+@RequestMapping("/api/v1/courses")
+public class CourseController {
+
+    private final CourseService courseService;
+    private final AuthzService authzService;
+
+    public CourseController(CourseService courseService, AuthzService authzService) {
+        this.courseService = courseService;
+        this.authzService = authzService;
+    }
+
+    /** 我的课程。教师=我教的，学生=我加入的。 */
+    @GetMapping
+    public ApiResponse<Map<String, Object>> list() {
+        CurrentUser.Principal me = CurrentUser.require();
+        List<CourseService.CourseBrief> items = courseService.myCourses(me);
+
+        List<Map<String, Object>> view = new ArrayList<>(items.size());
+        for (CourseService.CourseBrief c : items) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.id());
+            m.put("name", c.name());
+            m.put("code", c.code());
+            m.put("term", c.term());
+            m.put("role", c.role());
+            m.put("teacherName", c.teacherName());
+            m.put("memberCount", c.memberCount());
+            view.add(m);
+        }
+        return ApiResponse.ok(Map.of("items", view, "total", view.size()));
+    }
+
+    /** 建课（仅教师）。 */
+    @PostMapping
+    public ApiResponse<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
+        CurrentUser.Principal me = CurrentUser.require();
+        CourseEntity c = courseService.create(
+                str(body.get("name")),
+                str(body.get("code")),
+                str(body.get("term")),
+                str(body.get("description")),
+                me);
+        return ApiResponse.ok(Map.of("courseId", c.getId(), "inviteCode", c.getInviteCode()));
+    }
+
+    /** 课程详情。 */
+    @GetMapping("/{id}")
+    public ApiResponse<Map<String, Object>> detail(@PathVariable Long id) {
+        CurrentUser.Principal me = CurrentUser.require();
+        CourseService.CourseDetail d = courseService.detail(id, me);
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", d.id());
+        m.put("name", d.name());
+        m.put("code", d.code());
+        m.put("term", d.term());
+        m.put("teacherName", d.teacherName());
+        m.put("memberCount", d.memberCount());
+        m.put("documentCount", d.documentCount());
+        // 只有教师能看到邀请码（null 时前端不渲染该区块）
+        m.put("inviteCode", d.inviteCode());
+        m.put("description", d.description());
+        return ApiResponse.ok(m);
+    }
+
+    /**
+     * 加入课程 / 添加成员。
+     *
+     * <p>同一个路径承担两种语义，靠请求体区分：
+     * <ul>
+     *   <li>{@code {inviteCode}} —— 学生自助加入（任何登录用户）</li>
+     *   <li>{@code {username, role}} —— 教师添加指定用户</li>
+     * </ul>
+     * 这样契约里只保留一个"向成员集合添加"的入口，不必开两条路径。
+     */
+    @PostMapping("/{id}/members")
+    public ApiResponse<Map<String, Object>> addMember(@PathVariable Long id,
+                                                      @RequestBody Map<String, Object> body) {
+        CurrentUser.Principal me = CurrentUser.require();
+
+        String username = str(body.get("username"));
+        if (username != null && !username.isBlank()) {
+            // 教师添加模式
+            Long userId = courseService.addMember(id, username, str(body.get("role")), me);
+            return ApiResponse.ok(Map.of("ok", true, "userId", userId, "mode", "teacher-add"));
+        }
+
+        // 自助加入模式
+        courseService.join(id, str(body.get("inviteCode")), me);
+        return ApiResponse.ok(Map.of("ok", true, "mode", "self-join"));
+    }
+
+    /** 成员列表。 */
+    @GetMapping("/{id}/members")
+    public ApiResponse<Map<String, Object>> members(@PathVariable Long id) {
+        CurrentUser.Principal me = CurrentUser.require();
+        List<CourseService.MemberView> list = courseService.members(id, me);
+
+        List<Map<String, Object>> view = new ArrayList<>(list.size());
+        for (CourseService.MemberView m : list) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("userId", m.userId());
+            item.put("name", m.name());
+            item.put("role", m.role());
+            view.add(item);
+        }
+        return ApiResponse.ok(Map.of("items", view, "total", view.size()));
+    }
+
+    /**
+     * 权限自检：当前用户能否读这门课的资料。
+     *
+     * <p>前端路由守卫用。比让前端自己推导"我是成员吗"更可靠——
+     * 权限的唯一口径在后端。
+     */
+    @GetMapping("/{id}/access")
+    public ApiResponse<Map<String, Object>> access(@PathVariable Long id) {
+        CurrentUser.Principal me = CurrentUser.require();
+        boolean member = authzService.isCourseMember(id, me.userId());
+        boolean teacher = authzService.isCourseTeacher(id, me.userId());
+        return ApiResponse.ok(Map.of(
+                "courseId", id,
+                "member", member,
+                "teacher", teacher || me.isAdmin(),
+                "canManageMaterials", teacher || me.isAdmin()));
+    }
+
+    private static String str(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+}

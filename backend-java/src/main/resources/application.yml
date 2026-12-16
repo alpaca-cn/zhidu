@@ -1,26 +1,94 @@
-server:
+﻿server:
   port: 8081
-  # SSE 长连接需要，避免 Tomcat 过早断流
   tomcat:
     connection-timeout: 300s
 
 spring:
   application:
     name: zhidu-backend
-  # D1 阶段：数据源与 JPA 由杨斌接入，先保持最小可启动
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
-      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
 
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:13306}/${MYSQL_DB:zhidu}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:zhidu123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+
+  jpa:
+    # 表结构由 scripts/init-schema.sql 管理，这里只校验不创建
+    # 用 none 而不是 validate：因为 DDL 里有生成列、ngram 索引等
+    # JPA 不认识的特性，validate 会误报
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        jdbc:
+          batch_size: 50
+          time_zone: Asia/Shanghai
+        format_sql: false
+
+  # 上传文件大小上限
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 120MB
+
+# ---- 向量化 ----
+embedding:
+  # bailian（主） | ollama（降级）
+  provider: ${EMBEDDING_PROVIDER:bailian}
+  base-url: ${EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+  model: ${EMBEDDING_MODEL:text-embedding-v4}
+  api-key: ${EMBEDDING_API_KEY:}
+  batch-size: ${EMBEDDING_BATCH_SIZE:10}
+  dimension: ${EMBEDDING_DIM:1024}
+  failover-enabled: ${EMBEDDING_FAILOVER:false}
+
+ollama:
+  base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+  embedding-model: ${OLLAMA_EMBEDDING_MODEL:qwen3-embedding:0.6b}
+
+# ---- 内网调用 ----
 internal:
-  # 与 Python 侧 INTERNAL_TOKEN 保持一致；留空则不校验（仅本地开发）
   token: ${INTERNAL_TOKEN:}
-  # D1 上午 true：工具接口返回假数据，便于另外两人并行联调
-  # D1 下午杨斌接入真实检索后改为 false
-  mock-enabled: true
+  # D1 阶段 true：工具接口返回假数据
+  # 接入真实检索后改为 false（检索走 MysqlMemorySearchBackend）
+  mock-enabled: ${INTERNAL_MOCK:false}
+
+# ---- JWT ----
+jwt:
+  # 本地开发默认值：让队友拉代码后能直接起服务，不必先配环境变量。
+  # 启动时如果检测到用的是这个值，会打一条 WARN 提醒——
+  # "能跑"和"忘了改就上线"是两件事，用告警把它们分开。
+  secret: ${JWT_SECRET:zhidu-local-dev-secret-please-change-in-prod-32bytes}
+  ttl-minutes: ${JWT_TTL_MINUTES:720}
+  issuer: ${JWT_ISSUER:zhidu}
+
+# ---- Python Agent ----
+agent:
+  base-url: ${AGENT_BASE_URL:http://127.0.0.1:8090}
+  connect-timeout-seconds: ${AGENT_CONNECT_TIMEOUT:5}
+  # LLM 生成慢，读超时给足；超时后前端会收到 UPSTREAM_UNAVAILABLE 并可重试
+  request-timeout-seconds: ${AGENT_REQUEST_TIMEOUT:180}
+
+# ---- 复习生成 ----
+review:
+  # rule：规则抽取（零依赖，断网可用，默认）
+  # llm：交给 Python Agent 的 extract_exam_points
+  extract-mode: ${REVIEW_EXTRACT_MODE:rule}
+
+# ---- CORS ----
+cors:
+  # 前端 dev server。线上同源部署时留空即可（同源不需要 CORS）
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:9527,http://127.0.0.1:9527}
 
 logging:
   level:
     com.zhidu: DEBUG
+    org.hibernate.SQL: INFO
     org.springframework.web: INFO
