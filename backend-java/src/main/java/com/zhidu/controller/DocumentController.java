@@ -133,11 +133,19 @@ public class DocumentController {
     /** 课程内文档列表。 */
     @GetMapping("/api/v1/courses/{courseId}/documents")
     public ApiResponse<Map<String, Object>> listByCourse(@PathVariable Long courseId) {
-        List<Map<String, Object>> items = documentRepository
-                .findByCourseIdOrderByCreatedAtDesc(courseId)
-                .stream()
-                .map(this::toView)
-                .toList();
+        var list = documentRepository.findByCourseIdOrderByCreatedAtDesc(courseId);
+
+        // D1 阶段上传的文档可能没有关联课程（course_id 为 NULL）。
+        // 这类文档在演示阶段视为"全库资料"，一并返回，否则页面会是空的。
+        // D2 接入完整课程体系后应去掉这个兜底。
+        var unassigned = documentRepository.findByCourseIdIsNullOrderByCreatedAtDesc();
+        if (!unassigned.isEmpty()) {
+            var merged = new java.util.ArrayList<>(list);
+            merged.addAll(unassigned);
+            list = merged;
+        }
+
+        List<Map<String, Object>> items = list.stream().map(this::toView).toList();
         return ApiResponse.ok(Map.of("courseId", courseId, "items", items, "total", items.size()));
     }
 
