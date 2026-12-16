@@ -1,4 +1,4 @@
-﻿# ---- 系统 / 编辑器 ----
+# ---- 系统 / 编辑器 ----
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -42,6 +42,8 @@ frontend/dist/
 frontend/.vite/
 frontend/test-results/
 frontend/playwright-report/
+# 本地渲染验收产物（M3 的 SFC 预览，见 frontend/scripts/render_mistake.mjs）
+frontend/.preview/
 pnpm-debug.log*
 npm-debug.log*
 yarn-error.log*
@@ -92,6 +94,12 @@ shared-data/*
 docs/screenshots/*.mp4
 *.zip
 *.mp4
+
+# ---- M3 本地验证产物（真实课件切片 / 出题结果，体积大且含课件原文）----
+agent-python/.test_chunks.json
+agent-python/chunks.json
+agent-python/exam_live_result.json
+agent-python/audit_result.json
 
 # ---- 操作系统 / 临时 ----
 tmp/

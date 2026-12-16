@@ -44,6 +44,10 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     handler: Callable[[dict[str, Any], "ToolContext"], Awaitable[ToolResult]]
+    # 是否写操作（会改数据库/落库）。
+    # 用于"无 skill 时默认放行哪些工具"：只读工具放行，写操作必须由 skill
+    # 显式授权 + confirm 二次确认，两道都不能省。
+    write: bool = False
 
     def openai_schema(self) -> dict[str, Any]:
         """转成 OpenAI function-calling 的 tools 数组元素。"""
@@ -95,6 +99,14 @@ class ToolRegistry:
             t for t in self.all_tools() if t.name in allowed
         ]
         return [t.openai_schema() for t in tools]
+
+    def readonly_schemas(self) -> list[dict[str, Any]]:
+        """只读工具的定义，用于"没有选定 skill 时的默认工具集"。
+
+        为什么需要这个方法见 `app/loop.py` 里"无 skill 时的默认工具集"注释：
+        早先没有 skill 就一个工具都不给，导致最基础的问答也检索不到资料。
+        """
+        return [t.openai_schema() for t in self.all_tools() if not t.write]
 
     async def dispatch(
         self, name: str, args: dict[str, Any], ctx: ToolContext, allowed: list[str]

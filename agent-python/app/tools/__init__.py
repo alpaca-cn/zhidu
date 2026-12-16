@@ -5,9 +5,12 @@
 
 from app.tools import (  # noqa: F401
     assignments,
+    course_chunks,
     course_material,
     course_outline,
     learning_stats,
+    mastery,
+    quiz,
     review_plan,
 )
 from app.tools.registry import Tool, ToolContext, ToolRegistry, ToolResult, registry

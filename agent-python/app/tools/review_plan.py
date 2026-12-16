@@ -96,5 +96,7 @@ registry.register(
             "required": ["items"],
         },
         handler=create_review_plan,
+        # 写操作：无 skill 时不暴露，必须由 skill 显式列入白名单 + 人工确认
+        write=True,
     )
 )
