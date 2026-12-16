@@ -57,7 +57,7 @@ MySQL 8（业务 + ngram 全文 + 向量 BLOB） · Redis 7 · MinIO
 | M2 | `controller/{Auth,Course,Review}Controller`、`service/{auth,course,folder,review}/`、`ws/` | 业务层 + 复习排期 + WS Hub |
 | M3 | `agent-python/` 全部 | Agent 与 skill |
 
-详表见 [docs/06-分工认领表.md](docs/06-分工认领表.md)。
+详表见 [docs/internal/06-分工认领表.md](docs/internal/06-分工认领表.md)。
 
 ---
 
@@ -149,15 +149,32 @@ zhidu/
 
 ## 文档索引
 
+### 项目文档
+
 | 文档 | 内容 |
 |---|---|
-| [01-赛题与项目选型方案](docs/01-赛题与项目选型方案.md) | 为什么选赛题一、三个候选方案对比、推荐方案完整设计 |
-| [02-PaiSmart复用与参考清单](docs/02-PaiSmart复用与参考清单.md) | 哪些抄、哪些改写、哪些坑（含文件路径与行号） |
-| [03-小组分工与实施计划](docs/03-小组分工与实施计划.md) | 角色、接口契约、协作规约、风险、答辩预案 |
-| [04-执行计划-知渡](docs/04-执行计划-知渡.md) | 6 天逐日施工图、部署瘦身方案、提交材料生产计划 |
-| [05-创作过程记录采集规范](docs/05-创作过程记录采集规范.md) | 每日模板、截图清单、六个阶段素材要求 |
-| [**06-分工认领表**](docs/06-分工认领表.md) | **谁改哪个文件（唯一权威）** |
-| [每日节奏速查](docs/每日节奏速查.md) | 打印贴墙的那张 |
+| [00-推进日志](docs/推进日志.md) | **三人共写**，每日进度与卡点，D6 汇总用 |
+| [08-接口契约](docs/08-接口契约.md) | **RESTful 接口全表**、WebSocket 帧协议、错误码 |
+| [07-Embedding方案定稿](docs/07-Embedding方案定稿.md) | 百炼 vs 本地 Ollama 实测对比与切换方案 |
+| [02-PaiSmart复用与参考清单](docs/02-PaiSmart复用与参考清单.md) | 哪些复用、哪些重写、哪些坑（含文件行号） |
+| [01-赛题与项目选型方案](docs/01-赛题与项目选型方案.md) | 选题理由、三方案对比、完整设计 |
+| [03-小组分工与实施计划](docs/03-小组分工与实施计划.md) | 角色、协作规约、风险表、答辩预案 |
+| [约束-PaiSmart只读不改](docs/约束-PaiSmart只读不改.md) | 参考项目禁止修改的硬约束与自查方法 |
+| [踩坑记录-Maven在WSL下](docs/踩坑记录-Maven在WSL下的localRepo问题.md) | WSL 下编译报找不到 Spring 类的解法 |
+
+### 团队内部记录
+
+> 协作过程留档，D6 写作品说明时用。不是项目文档，见 [docs/internal/README](docs/internal/README.md)。
+
+| 文档 | 内容 |
+|---|---|
+| [**06-分工认领表**](docs/internal/06-分工认领表.md) | **谁改哪个包/页面（唯一权威）** |
+| [04-执行计划-知渡](docs/internal/04-执行计划-知渡.md) | 六天逐日施工图、部署瘦身方案 |
+| [D1-开工清单](docs/internal/D1-开工清单.md) | 当日任务分解与验收标准 |
+| [D1-解析与切片开发记录](docs/internal/D1-解析与切片开发记录.md) | 技术决策过程与走过的弯路 |
+| [D0-环境验证记录](docs/internal/D0-环境验证记录.md) | 环境探针实测数据 |
+| [05-创作过程采集规范](docs/internal/05-创作过程记录采集规范.md) | 日志模板与截图清单 |
+| [每日节奏速查](docs/internal/每日节奏速查.md) | 打印贴墙的协作流程卡 |
 | [CONTRIBUTING](CONTRIBUTING.md) | 三个人怎么协作（必读） |
 
 ---
