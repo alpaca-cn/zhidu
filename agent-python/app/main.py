@@ -45,6 +45,27 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+# 必须在 import app.loop 之前加载 .env：
+# app/loop.py 在模块级就执行 LLM_API_KEY = os.getenv(...)，
+# 一旦那些常量定下来，之后再 load_dotenv 也不会生效。
+#
+# （踩过的坑：requirements.txt 里有 python-dotenv、.env 文件也建好了，
+#   但没人调用 load_dotenv，于是 LLM_API_KEY 永远是空字符串，
+#   表现为「无效的 API Key」，排查半天以为是密钥本身有问题。）
+try:
+    from dotenv import load_dotenv
+    from pathlib import Path as _Path
+
+    # 定位仓库根下的 agent-python/.env（不论从哪个 cwd 启动都能找到）
+    _env_file = _Path(__file__).resolve().parent.parent / ".env"
+    if _env_file.exists():
+        load_dotenv(_env_file)
+    else:
+        load_dotenv()  # 退回默认：向上查找 .env
+except ImportError:
+    # 没装 python-dotenv 时不阻塞启动，只是配置得靠真实环境变量
+    pass
+
 from app.loop import AgentLoop
 from app.runs import ConfirmDecision, RunState, run_registry
 from app.skills.loader import get_skill, load_skills
