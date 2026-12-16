@@ -1,9 +1,14 @@
 # 知渡 Agent 服务依赖
 #
-# 注意：**不要盲目锁死版本号**。
-# 本机开发环境是 Python 3.14，锁到旧版本（如 pydantic 2.10.x）会因缺少
-# cp314 预编译 wheel 而触发源码编译，要求本机装 Rust 工具链，装不上。
-# 生产部署用 3.10/3.11 时可以锁版本，但本地开发请用下面的宽松约束。
+# ⚠️ 依赖的唯一来源是 pyproject.toml + uv.lock。
+#    本文件仅为"只认 pip 的环境"保留，内容必须与 pyproject.toml 的
+#    [project].dependencies 保持一致。改依赖请改 pyproject.toml，再同步这里。
+#
+# 为什么用 uv：本机 Python 3.14 下 pip 会因缺 cp314 wheel 触发源码编译
+# （pydantic-core 需要 Rust 工具链），装不上；uv 走自有缓存，30 秒装完。
+#
+#   uv sync        # 推荐
+#   pip install -r requirements.txt   # 兼容
 
 fastapi>=0.115
 uvicorn[standard]>=0.34
@@ -12,11 +17,5 @@ pyyaml>=6.0
 openai>=1.59
 python-dotenv>=1.0
 
-# 若部署到 Python 3.10/3.11，可改用这份锁定版本：
-# fastapi==0.115.6
-# uvicorn[standard]==0.34.0
-# httpx==0.28.1
-# pydantic==2.10.4
-# pydantic-settings==2.7.0
-# openai==1.59.6
-# python-dotenv==1.0.1
+# 开发依赖见 pyproject.toml 的 [dependency-groups].dev（pytest / pytest-asyncio），
+# 用 `uv sync` 会自动装上。

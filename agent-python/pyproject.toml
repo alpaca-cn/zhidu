@@ -1,0 +1,37 @@
+[project]
+name = "zhidu-agent"
+version = "0.3.0"
+description = "知渡 · Python 智能层（function-calling 循环 + skill + 考点抽取）"
+readme = "README.md"
+# 3.10 是语法下限；3.14 是本机开发环境
+requires-python = ">=3.10"
+
+# 依赖不锁死上限（历史原因，见下）：
+#   本地是 Python 3.14，锁到旧版本（如 pydantic 2.10.x）会因缺 cp314 wheel
+#   触发源码编译，要求本机装 Rust 工具链，装不上。
+#   **真正的版本锁定交给 uv.lock**——这里是允许范围，lock 才是确定的。
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "httpx>=0.28",
+    "pyyaml>=6.0",
+    "openai>=1.59",
+    "python-dotenv>=1.0",
+]
+
+# 开发依赖放 dependency-groups（uv 标准位置）：
+#   uv sync             → 只装运行时依赖
+#   uv sync --group dev → 连 pytest 一起装
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "python-pptx>=1.0.2",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+filterwarnings = ["ignore::DeprecationWarning"]
