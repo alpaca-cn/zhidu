@@ -190,9 +190,12 @@ public class MysqlMemorySearchBackend implements SearchBackend {
 
     private ScoredChunk toScored(ChunkEntity c, DocumentEntity doc, double score, String source) {
         String fileName = doc != null ? doc.getName() : "未知文件";
+        // courseId 优先取文档上的（权威），切片上的作兜底
+        Long courseId = doc != null ? doc.getCourseId() : c.getCourseId();
         return new ScoredChunk(
                 c.getId(),
                 c.getDocumentId(),
+                courseId,
                 fileName,
                 c.getPageNo(),
                 c.getText(),
@@ -233,10 +236,15 @@ public class MysqlMemorySearchBackend implements SearchBackend {
                 // 课程资料：在可访问课程列表里才可见
                 case COURSE -> {
                     // D1 阶段上传的文档可能没有关联课程（course_id 为 NULL）。
-                    // 这类文档视为"全库资料"，在演示阶段对所有登录用户可见。
-                    // D2 接入完整课程体系后应改为不可见，由课程成员关系决定。
+                    //
+                    // ⚠️ 这里曾经 yield true（对任何登录用户可见），实测造成越权：
+                    //    非课程成员 userId=2 也能搜到 5 条课程资料，和成员一样多。
+                    //
+                    // 现在改为：无归属课程的文档，**只有上传者本人可见**。
+                    // 既不会越权，也不会让 D1 遗留数据完全消失（上传者自己还能看到）。
                     if (d.getCourseId() == null) {
-                        yield true;
+                        yield filter.userId() != null
+                                && filter.userId().equals(d.getOwnerId());
                     }
                     yield filter.accessibleCourseIds().contains(d.getCourseId());
                 }

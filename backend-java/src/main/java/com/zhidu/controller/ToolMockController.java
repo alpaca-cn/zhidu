@@ -20,6 +20,7 @@ import com.zhidu.common.ApiResponse.SearchResult;
 import com.zhidu.service.embedding.FailoverEmbeddingClient;
 import com.zhidu.service.search.MysqlMemorySearchBackend;
 import com.zhidu.service.search.ScoredChunk;
+import com.zhidu.service.course.AuthzService;
 import com.zhidu.service.search.SearchFilter;
 
 /**
@@ -51,23 +52,42 @@ public class ToolMockController {
 
     private final MysqlMemorySearchBackend searchBackend;
     private final FailoverEmbeddingClient embeddingClient;
+    private final AuthzService authzService;
 
     public ToolMockController(MysqlMemorySearchBackend searchBackend,
-                              FailoverEmbeddingClient embeddingClient) {
+                              FailoverEmbeddingClient embeddingClient,
+                              AuthzService authzService) {
         this.searchBackend = searchBackend;
         this.embeddingClient = embeddingClient;
+        this.authzService = authzService;
     }
 
     // ================================================================
     // 课程资料（真实检索）
     // ================================================================
 
+    /**
+     * 检索课程资料。
+     *
+     * <p><b>权限是 D2 的重点</b>：D1 阶段为了能跑通，过滤条件写死成
+     * {@code new SearchFilter(1L, ...)}，意味着任何人搜任何课都能出结果——
+     * 这是个越权漏洞。现在改走 {@link AuthzService#buildSearchFilter}，
+     * 由它按"课程成员 + 文件夹子树 + 公开资料"算出可见范围。
+     *
+     * <p><b>注意 courseId 的处理</b>：D1 上传的文档可能没关联课程
+     * （course_id 为 NULL）。这类文档在 D2 仍保留兜底可见，否则演示时
+     * 之前传的课件会搜不到。等所有上传接口都强制要求 courseId 后可以去掉。
+     *
+     * @param userId 当前用户 ID。由 Python Agent 通过内网调用时带上；
+     *               不传则按未登录处理（只能看公开资料）
+     */
     @GetMapping("/courses/{courseId}/materials")
     public ApiResponse<SearchResult> materials(
             @PathVariable Long courseId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "limit", defaultValue = "6") int limit,
             @RequestParam(name = "folderId", required = false) Long folderId,
+            @RequestParam(name = "userId", required = false) Long userId,
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
@@ -84,23 +104,29 @@ public class ToolMockController {
             // 1. 查询向量化
             float[] queryVector = embedQuery(query);
 
-            // 2. 混合检索
-            //
-            // courseId 的处理：D1 阶段上传的文档可能没有关联课程（course_id 为 NULL），
-            // 所以这里先按课程检索，若为空再退化为"不限课程"重试一次。
-            // D2 接入完整的课程/权限体系后，这里的兜底可以去掉。
-            SearchFilter filter = new SearchFilter(
-                    1L, List.of(courseId), folderId == null ? List.of() : List.of(folderId), false);
+            // 2. 算权限过滤条件（唯一口径，不再各处手拼）
+            SearchFilter filter = buildFilter(userId, courseId, folderId);
 
+            // 3. 混合检索
             List<ScoredChunk> hits = searchBackend.hybridSearch(query, queryVector, filter, limit);
 
-            if (hits.isEmpty()) {
-                // 退化为不限课程（覆盖未关联课程的文档）
-                SearchFilter broad = new SearchFilter(
-                        1L, List.of(), folderId == null ? List.of() : List.of(folderId), false);
-                hits = searchBackend.hybridSearch(query, queryVector, broad, limit);
-                log.info("退化检索 courseId={} → courses={} folders={} 命中 {}",
-                        courseId, broad.accessibleCourseIds(), broad.accessibleFolderIds(), hits.size());
+            // 4. 兜底：D1 遗留的"无课程归属"文档
+            //    这些文档 course_id 为 NULL，上面的课程级过滤会漏掉它们。
+            //    用一次不限课程的检索补上，但**仍然受 userId/公开资料约束**，
+            //    不会因此越权。
+            if (hits.isEmpty() && filter.accessibleCourseIds().size() <= 1) {
+                SearchFilter noCourse = new SearchFilter(
+                        filter.userId(),
+                        List.of(),
+                        filter.accessibleFolderIds(),
+                        filter.onlyPublic());
+                List<ScoredChunk> extra = searchBackend.hybridSearch(
+                        query, queryVector, noCourse, limit);
+                // 只保留真的没有课程归属的（courseId 为 null 的文档）
+                hits = extra.stream().filter(h -> h.courseId() == null).toList();
+                if (!hits.isEmpty()) {
+                    log.debug("补充检索到 {} 条无课程归属的文档", hits.size());
+                }
             }
 
             List<Citation> citations = new ArrayList<>(hits.size());
@@ -239,6 +265,34 @@ public class ToolMockController {
 
     private static double round(double v) {
         return Math.round(v * 1000.0) / 1000.0;
+    }
+
+    /**
+     * 构造检索过滤条件。
+     *
+     * <p>交给 {@link AuthzService} 算，因为它掌握课程成员关系与文件夹子树。
+     * 这里只负责"没有 userId 时按未登录处理"。
+     */
+    private SearchFilter buildFilter(Long userId, Long courseId, Long folderId) {
+        if (userId == null) {
+            // 未登录：只能看公开资料。folderId 也失效（公开资料不受文件夹限制）
+            return new SearchFilter(-1L, List.of(), List.of(), true);
+        }
+        // 构造最小 Principal 供 AuthzService 使用。
+        // role 传 null：AuthzService 的判定靠课程成员关系，不靠 JWT 里的角色
+        // （学生可能是某门课的助教，角色不能一刀切）。
+        var me = new com.zhidu.service.auth.CurrentUser.Principal(userId, null, null, null);
+        SearchFilter base = authzService.buildSearchFilter(me, courseId);
+
+        // 指定了文件夹时，进一步收窄到该文件夹（仍保留原有的课程与公开可见性）
+        if (folderId != null) {
+            return new SearchFilter(
+                    base.userId(),
+                    base.accessibleCourseIds(),
+                    List.of(folderId),
+                    base.onlyPublic());
+        }
+        return base;
     }
 
     private void checkToken(String token) {
