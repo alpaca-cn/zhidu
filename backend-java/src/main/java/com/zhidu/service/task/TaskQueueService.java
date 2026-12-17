@@ -5,14 +5,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhidu.entity.TaskQueueEntity;
@@ -63,12 +67,59 @@ public class TaskQueueService {
     private final TaskQueueRepository repository;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    /**
+     * 编程式事务模板（REQUIRES_NEW）。
+     *
+     * <p><b>为什么不用 {@code @Transactional(REQUIRES_NEW)}</b>：
+     * {@link #execute} 和 {@link #claim} 在<b>同一个类里</b>，自调用走的是
+     * {@code this.claim(...)}，不经过 Spring 的 AOP 代理——注解完全失效，
+     * 事务压根没开。
+     *
+     * <p>踩过的坑：{@code @Modifying} 的 UPDATE 必须在事务里跑，
+     * 没事务时 Hibernate 抛 {@code Executing an update/delete query}，
+     * 而 {@code poll()} 把这个异常 catch 成一条 WARN 继续下一轮，
+     * 于是任务每 3 秒被尝试一次、每次都失败，**永远停在 PENDING**。
+     * 表现是"复习计划永远 GENERATING"。
+     *
+     * <p>改成 TransactionTemplate 后不依赖代理，调自己也能开事务。
+     * </p>
+     */
+    private final TransactionTemplate requiresNewTx;
+
     /** 类型 → 处理器。启动时由各服务注册。 */
     private final Map<String, Function<Map<String, Object>, String>> handlers =
             new LinkedHashMap<>();
 
     public TaskQueueService(TaskQueueRepository repository) {
+        this(repository, null);
+    }
+
+    /**
+     * 带事务管理器的构造。
+     *
+     * <p>保留单参构造是为了让不关心事务的纯单元测试（直接 {@code new}）
+     * 仍能构造；此时 {@link #requiresNewTx} 为 null，会在调用处退化。
+     * Spring 注入走的是这个双参构造。
+     */
+    @Autowired
+    public TaskQueueService(TaskQueueRepository repository,
+                            PlatformTransactionManager txManager) {
         this.repository = repository;
+        if (txManager != null) {
+            TransactionTemplate t = new TransactionTemplate(txManager);
+            t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.requiresNewTx = t;
+        } else {
+            this.requiresNewTx = null;
+        }
+    }
+
+    /** 在独立事务里跑一段逻辑；没有事务管理器时（单测直接 new）直接执行。 */
+    private <T> T inNewTx(Supplier<T> work) {
+        if (requiresNewTx == null) {
+            return work.get();
+        }
+        return requiresNewTx.execute(status -> work.get());
     }
 
     // ================================================================
@@ -210,25 +261,28 @@ public class TaskQueueService {
     }
 
     /** 抢占（独立短事务）。 */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean claim(Long taskId) {
-        int affected = repository.claim(
+        // 用编程式事务，不用 @Transactional —— 见 requiresNewTx 的注释：
+        // execute() 里 this.claim() 是自调用，注解会被代理绕过。
+        Integer affected = inNewTx(() -> repository.claim(
                 taskId,
                 TaskQueueEntity.TaskStatus.PENDING,
                 TaskQueueEntity.TaskStatus.RUNNING,
-                LocalDateTime.now());
-        return affected == 1;
+                LocalDateTime.now()));
+        return affected != null && affected == 1;
     }
 
     /** 成功（独立短事务）。 */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markDone(Long taskId, String summary, long elapsedMs) {
-        repository.findById(taskId).ifPresent(t -> {
-            t.setStatus(TaskQueueEntity.TaskStatus.DONE);
-            t.setUpdatedAt(LocalDateTime.now());
-            t.setLockedAt(null);
-            repository.save(t);
-            log.info("任务完成 id={} type={} {}ms {}", taskId, t.getType(), elapsedMs, summary);
+        inNewTx(() -> {
+            repository.findById(taskId).ifPresent(t -> {
+                t.setStatus(TaskQueueEntity.TaskStatus.DONE);
+                t.setUpdatedAt(LocalDateTime.now());
+                t.setLockedAt(null);
+                repository.save(t);
+                log.info("任务完成 id={} type={} {}ms {}", taskId, t.getType(), elapsedMs, summary);
+            });
+            return null;
         });
     }
 
@@ -239,46 +293,50 @@ public class TaskQueueService {
      * 第 2 次 2 分钟，第 3 次 4 分钟。上游限流通常几十秒到几分钟恢复，
      * 这个曲线对得上。
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailedOrRetry(Long taskId, Exception error) {
-        repository.findById(taskId).ifPresent(t -> {
-            int retry = t.getRetryCount() == null ? 0 : t.getRetryCount();
-            int maxRetry = t.getMaxRetry() == null ? 3 : t.getMaxRetry();
-            retry++;
+        inNewTx(() -> {
+            repository.findById(taskId).ifPresent(t -> {
+                int retry = t.getRetryCount() == null ? 0 : t.getRetryCount();
+                int maxRetry = t.getMaxRetry() == null ? 3 : t.getMaxRetry();
+                retry++;
 
-            t.setRetryCount(retry);
-            t.setErrorMsg(truncate(error.getMessage(), 1000));
-            t.setUpdatedAt(LocalDateTime.now());
-            t.setLockedAt(null);
+                t.setRetryCount(retry);
+                t.setErrorMsg(truncate(error.getMessage(), 1000));
+                t.setUpdatedAt(LocalDateTime.now());
+                t.setLockedAt(null);
 
-            if (retry > maxRetry) {
-                t.setStatus(TaskQueueEntity.TaskStatus.DEAD);
-                // DEAD 不再自动执行：把 next_run_at 推到很远的未来，
-                // 防止误扫。同时保留 errorMsg 供人工排查。
-                t.setNextRunAt(LocalDateTime.now().plusYears(10));
-                log.error("任务进入 DEAD id={} type={} 已重试 {} 次: {}",
-                        taskId, t.getType(), maxRetry, t.getErrorMsg());
-            } else {
-                t.setStatus(TaskQueueEntity.TaskStatus.PENDING);
-                long backoffMinutes = (long) Math.pow(2, retry - 1);
-                t.setNextRunAt(LocalDateTime.now().plusMinutes(backoffMinutes));
-                log.info("任务将重试 id={} 第 {} 次，{} 分钟后: {}",
-                        taskId, retry, backoffMinutes, t.getErrorMsg());
-            }
-            repository.save(t);
+                if (retry > maxRetry) {
+                    t.setStatus(TaskQueueEntity.TaskStatus.DEAD);
+                    // DEAD 不再自动执行：把 next_run_at 推到很远的未来，
+                    // 防止误扫。同时保留 errorMsg 供人工排查。
+                    t.setNextRunAt(LocalDateTime.now().plusYears(10));
+                    log.error("任务进入 DEAD id={} type={} 已重试 {} 次: {}",
+                            taskId, t.getType(), maxRetry, t.getErrorMsg());
+                } else {
+                    t.setStatus(TaskQueueEntity.TaskStatus.PENDING);
+                    long backoffMinutes = (long) Math.pow(2, retry - 1);
+                    t.setNextRunAt(LocalDateTime.now().plusMinutes(backoffMinutes));
+                    log.info("任务将重试 id={} 第 {} 次，{} 分钟后: {}",
+                            taskId, retry, backoffMinutes, t.getErrorMsg());
+                }
+                repository.save(t);
+            });
+            return null;
         });
     }
 
     /** 直接判定 DEAD（如没有处理器）。 */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markDead(Long taskId, String reason) {
-        repository.findById(taskId).ifPresent(t -> {
-            t.setStatus(TaskQueueEntity.TaskStatus.DEAD);
-            t.setErrorMsg(truncate(reason, 1000));
-            t.setUpdatedAt(LocalDateTime.now());
-            t.setNextRunAt(LocalDateTime.now().plusYears(10));
-            repository.save(t);
-            log.error("任务直接判 DEAD id={}：{}", taskId, reason);
+        inNewTx(() -> {
+            repository.findById(taskId).ifPresent(t -> {
+                t.setStatus(TaskQueueEntity.TaskStatus.DEAD);
+                t.setErrorMsg(truncate(reason, 1000));
+                t.setUpdatedAt(LocalDateTime.now());
+                t.setNextRunAt(LocalDateTime.now().plusYears(10));
+                repository.save(t);
+                log.error("任务直接判 DEAD id={}：{}", taskId, reason);
+            });
+            return null;
         });
     }
 

@@ -262,4 +262,108 @@ class TaskQueueServiceTest {
         }
         assertTrue(stats.containsKey("handlers"));
     }
+
+    // ================================================================
+    // 回归：claim / markDone 等必须在**事务**里执行
+    // ================================================================
+
+    /**
+     * 这是 2026-12-17 的线上 bug：
+     *
+     * <p>{@code claim()} / {@code markDone()} / {@code markFailedOrRetry()} 上原本标的是
+     * {@code @Transactional(REQUIRES_NEW)}，但它们在 {@code execute()} 里被
+     * <b>同类自调用</b>（{@code this.claim(...)}）。Spring AOP 代理在自调用时不生效，
+     * 事务压根没开 → {@code @Modifying} 的 UPDATE 抛
+     * {@code Executing an update/delete query} →
+     * {@code poll()} catch 成一条 WARN → 任务每 3 秒被尝试一次、每次失败 →
+     * <b>永远卡在 PENDING</b>。
+     *
+     * <p>外部表现：复习计划永远 GENERATING（因为 EXAM_POINTS 任务永远跑不起来）。
+     *
+     * <p><b>为什么普通单元测试抓不住</b>：上面那些测试都是
+     * {@code new TaskQueueService(repo)}，没有 Spring 代理，也不需要事务——
+     * 事务失效根本不在测试的观察范围里。所以要专门断言"事务被开启了"。
+     */
+    @Test
+    @DisplayName("回归：claim 必须在事务里执行（自调用会让 @Transactional 失效）")
+    void claimRunsInsideTransaction() {
+        // 用 recording 的 TransactionManager 观察事务是否真的开启
+        var txs = new java.util.ArrayList<String>();
+        org.springframework.transaction.PlatformTransactionManager tm =
+                new org.springframework.transaction.PlatformTransactionManager() {
+                    @Override
+                    public org.springframework.transaction.TransactionStatus getTransaction(
+                            org.springframework.transaction.TransactionDefinition def) {
+                        txs.add("begin:" + def.getPropagationBehavior());
+                        return new org.springframework.transaction.support.SimpleTransactionStatus();
+                    }
+
+                    @Override
+                    public void commit(org.springframework.transaction.TransactionStatus status) {
+                        txs.add("commit");
+                    }
+
+                    @Override
+                    public void rollback(org.springframework.transaction.TransactionStatus status) {
+                        txs.add("rollback");
+                    }
+                };
+
+        TaskQueueRepository r = mock(TaskQueueRepository.class);
+        when(r.claim(anyLong(), any(), any(), any())).thenReturn(1);
+        TaskQueueEntity t = task(7L, "PARSE", 0, 3);
+        when(r.findById(7L)).thenReturn(Optional.of(t));
+        when(r.save(any(TaskQueueEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 必须用**双参构造**：单参构造没有 TransactionTemplate，等于没修
+        TaskQueueService svc = new TaskQueueService(r, tm);
+        svc.register("PARSE", p -> "ok");
+        svc.execute(7L);
+
+        assertFalse(txs.isEmpty(),
+                "claim/markDone 必须在事务里执行；事务没开 → "
+                        + "@Modifying 的 UPDATE 会抛 Executing an update/delete query");
+        assertTrue(txs.contains("begin:3"),
+                "应是 REQUIRES_NEW（PROPAGATION_REQUIRES_NEW = 3），实际: " + txs);
+        long commits = txs.stream().filter("commit"::equals).count();
+        assertTrue(commits >= 2,
+                "claim 和 markDone 各自一个独立事务，至少 2 次 commit；实际: " + txs);
+    }
+
+    @Test
+    @DisplayName("回归：markFailedOrRetry 也必须开事务（否则失败时状态写不回去）")
+    void markFailedRunsInsideTransaction() {
+        var txs = new java.util.ArrayList<String>();
+        org.springframework.transaction.PlatformTransactionManager tm =
+                new org.springframework.transaction.PlatformTransactionManager() {
+                    @Override
+                    public org.springframework.transaction.TransactionStatus getTransaction(
+                            org.springframework.transaction.TransactionDefinition def) {
+                        txs.add("begin");
+                        return new org.springframework.transaction.support.SimpleTransactionStatus();
+                    }
+
+                    @Override
+                    public void commit(org.springframework.transaction.TransactionStatus status) {
+                        txs.add("commit");
+                    }
+
+                    @Override
+                    public void rollback(org.springframework.transaction.TransactionStatus status) {
+                        txs.add("rollback");
+                    }
+                };
+
+        TaskQueueRepository r = mock(TaskQueueRepository.class);
+        TaskQueueEntity t = task(7L, "EXAM_POINTS", 0, 3);
+        when(r.findById(7L)).thenReturn(Optional.of(t));
+        when(r.save(any(TaskQueueEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TaskQueueService svc = new TaskQueueService(r, tm);
+        svc.markFailedOrRetry(7L, new RuntimeException("boom"));
+
+        assertTrue(txs.contains("begin"), "失败回写必须在事务里");
+        assertTrue(txs.contains("commit"), "失败回写要提交（否则重试计数写不进去）");
+    }
+
 }
