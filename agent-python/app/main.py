@@ -67,6 +67,7 @@ except ImportError:
     pass
 
 from app.loop import AgentLoop
+from app.exam_job import exam_jobs, run_extract_job
 from app.runs import ConfirmDecision, RunState, run_registry
 from app.skills.loader import get_skill, load_skills
 from app.tools.registry import ToolContext
@@ -129,6 +130,19 @@ class ConfirmRequest(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class ExamExtractRequest(BaseModel):
+    """发起一次异步考点抽取。
+
+    为什么是"发起"而不是"抽取"：一门课 30+ 批要 90 秒左右（docs/04 §5.6），
+    同步接口会撞上网关 60 秒断连，Java 的定时任务也没法"提交即返回"。
+    """
+
+    courseId: str = Field(description="课程 ID，必填")
+    courseName: str = Field(default="", description="课程名，用于填 prompt；不传则用 courseId")
+    limit: int = Field(default=300, ge=1, le=800, description="最多取多少切片")
+    folderId: str | None = Field(default=None, description="限定文件夹，可选")
+
+
 # ---------------- 探针与元信息 ----------------
 
 
@@ -141,6 +155,8 @@ async def health() -> dict:
         "port": int(os.getenv("AGENT_PORT", "8090")),
         "version": app.version,
         "runs": run_registry.stats(),
+        # 抽取 job 单独统计：排障时要能一眼看出是"问答卡住了"还是"抽取卡住了"
+        "examJobs": exam_jobs.stats(),
         "llmConfigured": bool(os.getenv("LLM_API_KEY")),
         "time": datetime.now(timezone.utc).astimezone().isoformat(),
     }
@@ -319,6 +335,81 @@ async def confirm_run(run_id: str, body: ConfirmRequest) -> dict:
         )
     return {"ok": True, "data": {"runId": run_id, "callId": body.callId,
                                  "decision": body.decision}}
+
+
+# ---------------- 异步考点抽取 ----------------
+#
+# 这两个接口是给 Java 侧 `ReviewGenerationJob` 用的：它发起抽取后立刻拿到
+# jobId，再用 jobId 轮询进度。**不能同步等**——30+ 批要 90 秒左右，
+# 网关会先断连，用户看到的是 504 而不是"还在跑"。
+
+
+@app.post("/internal/v1/exam-extract", status_code=202)
+async def start_exam_extract(
+    req: ExamExtractRequest,
+    x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
+) -> JSONResponse:
+    """发起一次异步考点抽取，立刻返回 jobId。
+
+    幂等性说明：**不幂等**。同一课程重复发起会产生多个 job 各跑一遍。
+    这是刻意的——抽取结果受模型采样影响，重跑一次可能抽得更全；
+    但调用方要自己避免无节制地重复发起（那会白烧 token）。
+    """
+    _check_internal_token(x_internal_token)
+
+    course_id = (req.courseId or "").strip()
+    if not course_id:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "INVALID_ARGUMENT", "message": "courseId 不能为空"},
+        )
+
+    job = exam_jobs.create(course_id, req.courseName)
+    job.task = asyncio.create_task(
+        run_extract_job(job, limit=req.limit, folder_id=req.folderId)
+    )
+
+    logger.info("发起考点抽取 job=%s course=%s limit=%d",
+                job.job_id, course_id, req.limit)
+    return JSONResponse(
+        status_code=202,
+        content={
+            "ok": True,
+            "data": {
+                "jobId": job.job_id,
+                "courseId": course_id,
+                "state": job.state.value,
+                "poll": f"/internal/v1/exam-extract/{job.job_id}",
+            },
+        },
+    )
+
+
+@app.get("/internal/v1/exam-extract/{job_id}")
+async def get_exam_extract(
+    job_id: str,
+    includePoints: bool = Query(
+        default=True, alias="includePoints",
+        description="false 时只回进度不回考点正文，轮询阶段用它省流量",
+    ),
+    x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
+) -> dict:
+    """查抽取进度与结果。
+
+    `batchesDone/batchesTotal` 是**真实发生**的数字（每跑完一批更新一次），
+    不是按耗时估的百分比——排障时要能看出是"卡在第 3 批"还是"跑完了但结果空"。
+
+    `includePoints=false` 时只回进度不回考点正文，
+    轮询阶段用它省流量（30+ 批可能抽出上百个考点）。
+    """
+    _check_internal_token(x_internal_token)
+    job = exam_jobs.get(job_id)
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "NOT_FOUND", "message": f"抽取任务不存在或已过期: {job_id}"},
+        )
+    return {"code": "OK", "data": job.to_dict(include_points=includePoints)}
 
 
 # ---------------- 内部：运行装配与推流 ----------------

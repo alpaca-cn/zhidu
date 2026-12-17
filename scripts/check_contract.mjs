@@ -23,25 +23,50 @@ const ROOT = path.resolve(process.cwd())
 
 // ---------------------------------------------------------------- Python 侧
 
+/**
+ * 扫描 Python 侧真正调用的 `/internal/v1/...` 路径。
+ *
+ * 为什么要扫两个地方：
+ *   - `app/tools/*.py`      —— 工具调用的内网接口（Agent 的 8 个工具）
+ *   - 其余 `app/**\/*.py`   —— **非工具**的内网接口，例如 `main.py` 里给
+ *     Java 定时任务用的 `/internal/v1/exam-extract`。
+ *
+ * 只扫 tools/ 的话，`exam-extract` 这种"给 Java 调 Python"的接口完全在
+ * 检查视野之外——它路径写错了不会有人发现，直到联调时 404。
+ */
 function collectPythonPaths() {
-  const dir = path.join(ROOT, 'agent-python', 'app', 'tools')
-  const found = new Map() // path -> [哪些工具文件在用]
+  const appDir = path.join(ROOT, 'agent-python', 'app')
+  const found = new Map() // path -> [哪些文件在用]
 
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith('.py')) continue
-    const src = fs.readFileSync(path.join(dir, name), 'utf8')
-    // 只抓以 /internal/ 开头的字面量，避免把文档里的示例路径算进来
-    for (const m of src.matchAll(/["'`](\/internal\/v1\/[^"'`\s]*)["'`]/g)) {
-      const raw = m[1]
-      // f-string 里的 {course_id} 统一成 Java 的驼峰占位符
-      const norm = raw
-        .replace(/\{course_id\}/g, '{courseId}')
-        .replace(/\{item_id\}/g, '{itemId}')
-        .replace(/\{run_id\}/g, '{runId}')
-      if (!found.has(norm)) found.set(norm, [])
-      found.get(norm).push(name)
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === '__pycache__') continue
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        walk(full)
+        continue
+      }
+      if (!entry.name.endsWith('.py')) continue
+
+      const src = fs.readFileSync(full, 'utf8')
+      const rel = path.relative(ROOT, full).replace(/\\/g, '/')
+      // 只抓以 /internal/ 开头的字面量，避免把文档里的示例路径算进来
+      for (const m of src.matchAll(/["'`](\/internal\/v1\/[^"'`\s]*)["'`]/g)) {
+        const raw = m[1]
+        // f-string 里的 {course_id} 统一成 Java 的驼峰占位符。
+        // 注意还要处理 `{job.course_id}` 这种带对象前缀的写法——
+        // 否则会在报告里冒出两条只差前缀的"缺失路径"，纯属噪音。
+        const norm = raw.replace(/\{[^}]*\}/g, (ph) => {
+          const bare = ph.slice(1, -1).split('.').pop() // job.course_id → course_id
+          return '{' + bare.replace(/_([a-z])/g, (_, c) => c.toUpperCase()) + '}'
+        })
+        if (!found.has(norm)) found.set(norm, [])
+        found.get(norm).push(rel)
+      }
     }
   }
+
+  walk(appDir)
   return found
 }
 
@@ -79,8 +104,34 @@ function collectJavaMappings() {
 const py = collectPythonPaths()
 const java = collectJavaMappings()
 
+/**
+ * Python **提供**给 Java 调的内网接口（反向依赖）。
+ *
+ * 这些路径出现在 `main.py` 的 `@app.post/@app.get` 上，是 Agent 自己暴露的，
+ * 不该拿去和 Java 的 `@XxxMapping` 比对——比了必然"缺失"，纯属噪音。
+ *
+ * 反过来，它们应该和 **Java 侧实际调用**的路径比对。目前 Java 调 Python 的
+ * 路径写在 `AgentClient` 里，这里先只把"别误报"这件事做对，
+ * 反向比对等有需要再加（现在 Java 那边改路径会直接联调失败，不缺发现手段）。
+ */
+const PYTHON_SERVED_PREFIXES = [
+  '/internal/v1/agent/stream',
+  '/internal/v1/exam-extract',
+  '/api/v1/agent/',
+  '/qa-runs',
+]
+
+function isPythonServed(p) {
+  return PYTHON_SERVED_PREFIXES.some((prefix) => p.startsWith(prefix))
+}
+
 const missing = []
+const served = []
 for (const [p, users] of py) {
+  if (isPythonServed(p)) {
+    served.push({ path: p, users })
+    continue
+  }
   if (!java.has(p)) missing.push({ path: p, users })
 }
 
@@ -93,9 +144,18 @@ console.log('')
 
 console.log('── Python 要、Java 有没有 ──')
 for (const [p, users] of [...py].sort()) {
+  if (isPythonServed(p)) continue
   const ok = java.has(p)
   console.log(`  ${ok ? '✓' : '✗'} ${p}`)
   if (!ok) console.log(`      调用方：${[...new Set(users)].join(', ')}`)
+}
+
+if (served.length) {
+  console.log('')
+  console.log('── Python 自己提供（给 Java 调，不参与比对）──')
+  for (const s of served.sort((a, b) => a.path.localeCompare(b.path))) {
+    console.log(`  · ${s.path}  (${[...new Set(s.users)].join(', ')})`)
+  }
 }
 
 console.log('')
