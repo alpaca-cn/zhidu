@@ -398,3 +398,79 @@ async def test_cancel_stops_loop_quickly():
     assert elapsed < 1.0
     assert not any(e.type == "token" for e in events)
     assert events[-1].data["finishReason"] == "cancel"
+
+
+# ---------- 末轮收尾：不能出现"有引用、没正文" ----------
+#
+# 这一组对应的真实故障：真模型抽查「银行家算法怎么判断安全」时，
+# 检索已经拿到 23 条引用（3 个页码都全），循环撞上 MAX_TURNS，
+# 用户看到的却是"工具调用超过 6 轮，已停止"，**一个字的答案都没有**。
+#
+# 根因不是模型笨，是循环没给它收尾的机会：末轮仍把工具列表递过去，
+# 模型又发起调用，循环在轮末直接判超限退出。
+
+
+@pytest.mark.asyncio
+async def test_last_turn_hides_tools_so_model_can_answer():
+    """末轮应把工具列表清空，让模型只能输出正文。
+
+    这是修复的核心：如果不收起工具，模型会一直调，永远轮不到出正文。
+    """
+    # 前 2 轮调工具，第 3 轮（末轮，max_turns=3）给出正文
+    rounds = [
+        [make_tool_call_chunk(0, "c1", "echo", json.dumps({"text": "a"}))],
+        [make_tool_call_chunk(0, "c2", "echo", json.dumps({"text": "b"}))],
+        [make_chunk("基于前面检索到的内容，答案是……")],
+    ]
+    client = FakeClient(rounds)
+    loop = AgentLoop(client=client, registry=build_registry())
+    ctx = ToolContext(user_id="u1", role="STUDENT")
+    skill = make_skill(["echo"], max_turns=3)
+
+    events = await collect(
+        loop, messages=[{"role": "user", "content": "问"}], ctx=ctx, skill=skill
+    )
+
+    text = "".join(e.data.get("t", "") for e in events if e.type == "token")
+    assert "答案是" in text, f"末轮应产出正文，实际：{text!r}"
+    assert events[-1].data["finishReason"] == "stop"
+    # 末轮那次请求里 tools 必须是空列表（或干脆不传）
+    last_call = client.calls[-1]
+    assert last_call.get("tools") in (None, []), \
+        f"末轮不该再给工具：{last_call.get('tools')}"
+
+
+@pytest.mark.asyncio
+async def test_last_turn_with_stubborn_model_still_yields_text():
+    """末轮模型仍固执地要工具时：不执行、补配对 result、并给出正文。
+
+    这是"双保险"。收起工具后多数模型就老实了，但有的 function-calling
+    实现会照着历史格式再发一个——那时绝不能既不出正文、
+    又让前端收到一个永远没有配对的 tool.call。
+    """
+    rounds = [
+        [make_tool_call_chunk(0, "c1", "echo", json.dumps({"text": "a"}))],
+        [make_tool_call_chunk(0, "c2", "echo", json.dumps({"text": "b"}))],
+        # 末轮仍要工具
+        [make_tool_call_chunk(0, "c3", "echo", json.dumps({"text": "c"}))],
+    ]
+    client = FakeClient(rounds)
+    loop = AgentLoop(client=client, registry=build_registry())
+    ctx = ToolContext(user_id="u1", role="STUDENT")
+    skill = make_skill(["echo"], max_turns=3)
+
+    events = await collect(
+        loop, messages=[{"role": "user", "content": "问"}], ctx=ctx, skill=skill
+    )
+
+    calls = [e for e in events if e.type == "tool.call"]
+    results = [e for e in events if e.type == "tool.result"]
+    text = "".join(e.data.get("t", "") for e in events if e.type == "token")
+
+    # 每个 tool.call 都必须有配对的 result
+    assert len(calls) == len(results), f"call/result 不成对：{len(calls)} vs {len(results)}"
+    # 必须给用户一句话，而不是一片空白
+    assert text.strip(), "末轮超限时不能只发 error 不给正文"
+    assert "轮数" in text or "上限" in text, f"应说明原因，实际：{text!r}"
+    assert events[-1].data["finishReason"] == "max_turns"
+    assert any(e.data.get("code") == "MAX_TURNS" for e in events if e.type == "error")

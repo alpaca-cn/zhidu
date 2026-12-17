@@ -175,6 +175,22 @@ class AgentLoop:
                                         "usage": {"in": usage_in, "out": usage_out}})
                 return
 
+            # 最后一轮：**把工具拿走**，逼模型基于已有工具结果出正文。
+            #
+            # 为什么需要这个：原来跑到第 max_turns 轮时，模型仍然看到完整工具列表，
+            # 于是它又发起一次工具调用；循环在轮末直接判"达到最大轮数"退出，
+            # 结果是 **error 帧 + 0 字正文**。
+            #
+            # 实测复现过：检索已经拿到 23 条引用（3 个页码都全），
+            # 用户看到的却是"工具调用超过 6 轮，已停止"，一个字的答案都没有。
+            # 这不是模型的错——是我们没给它收尾的机会。
+            #
+            # 去掉工具后模型只能输出文本，这是 OpenAI 协议下的标准收尾做法。
+            last_turn = turn == max_turns
+            turn_schemas = [] if last_turn else tool_schemas
+            if last_turn and total_tool_calls > 0:
+                logger.info("第 %d 轮（末轮）收起工具，让模型基于已有结果收尾", turn)
+
             work_messages, step_report = ctxmod.trim_messages(
                 full_messages, budget_tokens=CONTEXT_BUDGET, report=trim_report
             )
@@ -184,7 +200,7 @@ class AgentLoop:
             logger.debug("第 %d 轮，messages=%d", turn, len(work_messages))
 
             # ---- 调模型（带重试） ----
-            stream, err = await self._open_stream(work_messages, tool_schemas)
+            stream, err = await self._open_stream(work_messages, turn_schemas)
             if stream is None:
                 yield Event("error", {"code": "UPSTREAM_UNAVAILABLE", "message": err, "retriable": True})
                 yield Event("run.end", {"runId": run_id, "finishReason": "error",
@@ -269,6 +285,59 @@ class AgentLoop:
                         "toolCalls": total_tool_calls,
                         "context": trim_report.as_dict(),
                     },
+                )
+                return
+
+            # ---- 末轮模型仍在要工具 ----
+            #
+            # 正常情况下末轮我们已经把工具列表清空，模型不该再发 tool_call。
+            # 但**有些模型的 function-calling 不理解空工具列表**，仍会照着
+            # 上下文里的历史格式再发一个。这时：
+            #   - 不能执行工具（会超出轮数预算，且下一轮已经没有机会出正文）
+            #   - 不能静默丢弃（前端收到了 tool.call 却永远等不到 tool.result）
+            # 所以补一条配对的失败 result，然后带着已有的正文收尾。
+            # 宁可给一个说明性的收尾，也不要出现"23 条引用 + 0 字正文"。
+            if last_turn:
+                for idx, slot in sorted(tool_acc.items()):
+                    call_id = slot["id"] or f"call_{idx}"
+                    # 注意 slot 里存的是 `arguments`（原始 JSON 串），不是 `args`（已解析）。
+                    # 这里没走解析，所以要自己兜一下，避免把未解析的字符串当 dict 传出去。
+                    try:
+                        shown_args = json.loads(slot["arguments"]) if slot["arguments"] else {}
+                    except json.JSONDecodeError:
+                        shown_args = {"_raw": slot["arguments"]}
+                    # 契约要求 tool.call 与 tool.result **必须成对**。
+                    # 模型这一轮发了 tool_call，但我们已经决定不执行，
+                    # 前面就没推 tool.call——所以这里必须把 call 补上，
+                    # 否则前端会收到一个没有发起的 result，配对逻辑对不上。
+                    yield Event(
+                        "tool.call",
+                        {"callId": call_id, "name": slot["name"],
+                         "args": shown_args, "display": self._display_name(slot["name"])},
+                    )
+                    yield Event(
+                        "tool.result",
+                        {"callId": call_id, "ok": False,
+                         "summary": "已达轮数上限，本次调用未执行"},
+                    )
+                logger.warning("末轮模型仍请求工具（%d 个），已跳过并收尾",
+                               len(tool_acc))
+                if not assistant_text:
+                    # 模型一句正文都没给，至少告诉用户发生了什么
+                    msg = "工具调用轮数已达上限，未能给出完整回答。请把问题拆小一些再问。"
+                    for ch in msg:
+                        yield Event("token", {"t": ch})
+                yield Event(
+                    "error",
+                    {"code": "MAX_TURNS",
+                     "message": f"工具调用超过 {max_turns} 轮，已停止",
+                     "retriable": False},
+                )
+                yield Event(
+                    "run.end",
+                    {"runId": run_id, "finishReason": "max_turns",
+                     "usage": {"in": usage_in, "out": usage_out},
+                     "turns": turn, "toolCalls": total_tool_calls},
                 )
                 return
 
