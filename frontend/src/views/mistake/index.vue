@@ -15,7 +15,18 @@
  *   mastery <= 1 视为"待攻克"，会进错题本并在次日回顾日重现。
  */
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { listMistakes, updateMastery, type Mistake } from './api'
+import { cachedUser, logout } from '@/api/auth'
+
+const router = useRouter()
+const me = cachedUser()
+
+/** 顶部导航，与资料库/问答/复习三页保持一致。 */
+function goLogout(): void {
+  logout()
+  router.push('/login')
+}
 
 const props = defineProps<{
   courseId?: string
@@ -103,19 +114,39 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="board">
-    <header class="head">
-      <div>
-        <h1>错题本与掌握度</h1>
-        <p class="sub">
-          反复错的知识点会排在最前；掌握度回到「基本掌握」后自动移出待攻克列表，
-          明天的回顾日不再重复练。
-        </p>
+  <div class="mistake-page">
+    <!-- 顶部导航：与资料库/问答/复习三页一致。
+         原先这页没有导航，刷新后只能改地址栏回不去。 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">知渡</span>
+        <span v-if="me" class="who">
+          {{ me.name || me.username }}
+          <small>{{ me.role === 'TEACHER' ? '教师' : me.role === 'ADMIN' ? '管理员' : '学生' }}</small>
+        </span>
       </div>
-      <button class="refresh" :disabled="state === 'loading'" @click="load">
-        {{ state === 'loading' ? '加载中…' : '刷新' }}
-      </button>
+      <nav class="nav">
+        <button type="button" class="nav-item" @click="router.push('/kb')">资料库</button>
+        <button type="button" class="nav-item" @click="router.push('/chat')">问答</button>
+        <button type="button" class="nav-item" @click="router.push('/review')">复习</button>
+        <button type="button" class="nav-item active">错题本</button>
+        <button type="button" class="nav-item ghost" @click="goLogout">退出</button>
+      </nav>
     </header>
+
+    <section class="board">
+      <header class="head">
+        <div>
+          <h1>错题本与掌握度</h1>
+          <p class="sub">
+            反复错的知识点会排在最前；掌握度回到「基本掌握」后自动移出待攻克列表，
+            明天的回顾日不再重复练。
+          </p>
+        </div>
+        <button class="refresh" :disabled="state === 'loading'" @click="load">
+          {{ state === 'loading' ? '加载中…' : '刷新' }}
+        </button>
+      </header>
 
     <p v-if="errorMsg" class="error">{{ errorMsg }}</p>
 
@@ -205,9 +236,79 @@ onMounted(load)
       </template>
     </template>
   </section>
+  </div>
 </template>
 
 <style scoped>
+/* 顶部导航（与资料库/问答/复习三页同一套） */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
+  height: 54px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.who {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.who small {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  font-size: 11px;
+  color: var(--fg);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-item {
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  color: var(--fg);
+}
+
+.nav-item.active {
+  color: var(--fg);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.nav-item.ghost {
+  margin-left: 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
 .board {
   max-width: 820px;
   margin: 0 auto;

@@ -378,6 +378,7 @@ onBeforeUnmount(() => {
       <nav class="nav">
         <button type="button" class="nav-item" @click="router.push('/kb')">资料库</button>
         <button type="button" class="nav-item active">问答</button>
+        <button type="button" class="nav-item" @click="router.push('/review')">复习</button>
         <button type="button" class="nav-item" @click="router.push('/mistake')">错题本</button>
         <button type="button" class="nav-item ghost" @click="onLogout">退出</button>
       </nav>
