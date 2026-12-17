@@ -88,5 +88,24 @@ public interface ChunkRepository extends JpaRepository<ChunkEntity, Long> {
     @Query("delete from ChunkEntity c where c.documentId = :documentId")
     void deleteByDocumentId(@Param("documentId") Long documentId);
 
+    /**
+     * 把某文档所有切片的课程/文件夹归属改成新的。
+     *
+     * <p>用于"去重命中但目标课程不同"的场景：文件已存在、直接复用文档记录时，
+     * 切片上冗余的 {@code course_id} 必须同步改，否则按课程过滤仍然查不到。
+     * （D1 遗留的 {@code course_id = NULL} 也能被这条修正。）
+     */
+    @Modifying
+    @Query("""
+            update ChunkEntity c
+               set c.courseId = :courseId,
+                   c.folderId = :folderId
+             where c.documentId = :documentId
+            """)
+    int updateCourseIdByDocumentId(
+            @Param("documentId") Long documentId,
+            @Param("courseId") Long courseId,
+            @Param("folderId") Long folderId);
+
     long countByDocumentId(Long documentId);
 }

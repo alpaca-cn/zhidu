@@ -80,6 +80,22 @@ public class DocumentIngestService {
         var existing = documentRepository.findByFileMd5AndOwnerId(fileMd5, ownerId);
         if (existing.isPresent()) {
             DocumentEntity doc = existing.get();
+
+            // 去重命中时要**先把课程归属补齐**再决定是否提前返回。
+            // 否则会出现：同一个文件先被传进 A 课程，再传进 B 课程时，
+            // 直接复用 A 的记录，B 课程里永远看不到这份资料，
+            // 而用户明明上传成功了。存量 course_id=NULL 的文档走这条路也会被修正。
+            if (courseId != null && !courseId.equals(doc.getCourseId())) {
+                log.info("去重命中但课程归属不一致，改为 {} → {}（docId={}）",
+                        doc.getCourseId(), courseId, doc.getId());
+                doc.setCourseId(courseId);
+                doc.setFolderId(folderId);
+                doc.setUpdatedAt(LocalDateTime.now());
+                documentRepository.save(doc);
+                // 切片上的冗余 course_id 也要一起改，否则按课程过滤仍然查不到
+                chunkRepository.updateCourseIdByDocumentId(doc.getId(), courseId, folderId);
+            }
+
             long chunkCount = chunkRepository.countByDocumentId(doc.getId());
             if (doc.getStatus() == DocumentEntity.Status.COMPLETED && chunkCount > 0) {
                 log.info("文档已存在，跳过入库: id={} name={}", doc.getId(), doc.getName());

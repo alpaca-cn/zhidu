@@ -23,6 +23,8 @@ import com.zhidu.common.ApiResponse;
 import com.zhidu.common.ApiResponse.ErrorCode;
 import com.zhidu.entity.DocumentEntity;
 import com.zhidu.repository.DocumentRepository;
+import com.zhidu.service.auth.CurrentUser;
+import com.zhidu.service.course.AuthzService;
 import com.zhidu.service.parse.DocumentIngestService;
 import com.zhidu.service.parse.ParseService;
 import com.zhidu.service.task.VectorizeJob;
@@ -52,32 +54,65 @@ public class DocumentController {
     private final DocumentRepository documentRepository;
     private final ParseService parseService;
     private final VectorizeJob vectorizeJob;
+    private final AuthzService authzService;
 
     public DocumentController(DocumentIngestService ingestService,
                               DocumentRepository documentRepository,
                               ParseService parseService,
-                              VectorizeJob vectorizeJob) {
+                              VectorizeJob vectorizeJob,
+                              AuthzService authzService) {
         this.ingestService = ingestService;
         this.documentRepository = documentRepository;
         this.parseService = parseService;
         this.vectorizeJob = vectorizeJob;
+        this.authzService = authzService;
     }
 
     /**
      * 上传并入库。
      *
      * <p>同步完成解析与切片（150 页课件约 2 秒），向量化异步进行。
+     *
+     * <p><b>courseId 为什么必填</b>（2026-12-17 补）：
+     * 之前它是 {@code required = false}，于是上传时漏传 →
+     * {@code documents.course_id} 与 {@code chunks.course_id} 落成 NULL →
+     * 所有"按课程过滤"的查询都查不到这批数据。
+     *
+     * <p>这个坑实际发生过：D1 上传的 141 个切片 course_id 全是 NULL，
+     * 表现是 Agent 调 {@code /courses/1/chunks} 拿到 0 条，模型以为资料库是空的，
+     * 换来换去重试最后撞 MAX_TURNS。当时的处理是**用 SQL 把存量数据改成 1**，
+     * 但没有补代码约束——所以新传的文档照样会漏。
+     *
+     * <p>只改数据不补约束，等于把同一个故障留给下一个人。现在从源头拦住。
      */
     @PostMapping(value = "/api/v1/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, Object>> upload(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "courseId", required = false) Long courseId,
             @RequestParam(value = "folderId", required = false) Long folderId,
-            @RequestParam(value = "ownerId", defaultValue = "1") Long ownerId,
+            @RequestParam(value = "ownerId", required = false) Long ownerId,
             @RequestParam(value = "scope", defaultValue = "COURSE") String scope) {
 
         if (file.isEmpty()) {
             return ApiResponse.fail(ErrorCode.INVALID_ARGUMENT, "文件为空");
+        }
+
+        // 1. courseId 必填。没有课程归属的资料，任何按课程过滤的检索都找不到，
+        //    属于"传上去了但等于没传"，必须在入库前拒绝。
+        if (courseId == null) {
+            return ApiResponse.fail(ErrorCode.INVALID_ARGUMENT,
+                    "courseId 不能为空：资料必须归属某一门课程，否则检索不到");
+        }
+
+        // 2. 上传者以登录身份为准，不接受客户端自报。
+        //    原来 ownerId 默认 1，任何人上传都会被记到 1 号用户名下，
+        //    而"无归属资料的可见性判定"正是按 ownerId 做的。
+        CurrentUser.Principal me = CurrentUser.require();
+        Long owner = ownerId != null ? ownerId : me.userId();
+
+        // 3. 必须是课程成员才能往这门课里传资料
+        if (!authzService.isCourseMember(courseId, me.userId())) {
+            throw new CurrentUser.ForbiddenException("不是该课程成员，无权限上传资料");
         }
 
         String fileName = file.getOriginalFilename();
@@ -98,7 +133,7 @@ public class DocumentController {
                 s = DocumentEntity.Scope.COURSE;
             }
 
-            var result = ingestService.ingest(in, fileName, ownerId, courseId, folderId, s, md5);
+            var result = ingestService.ingest(in, fileName, owner, courseId, folderId, s, md5);
 
             // 入库成功后立即触发向量化（异步），不等它完成
             vectorizeJob.vectorizeAsync(result.documentId());
