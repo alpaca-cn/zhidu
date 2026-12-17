@@ -3,6 +3,7 @@ package com.zhidu.service.review;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -302,13 +303,42 @@ public class ReviewPlanService {
         }
     }
 
-    /** 错题本。 */
+    /**
+     * 错题本。
+     *
+     * <p><b>为什么必须带上 mastery 与 reviewItemId</b>（2026-12-17 补）：
+     * 错题本页面（M3 的 {@code views/mistake/}）要做两件事——按掌握度分组、
+     * 让学生自己回写掌握度。缺这两个字段会分别导致：
+     * <ul>
+     *   <li>没有 {@code mastery} → 页面按 0 兜底 → <b>所有知识点都显示"完全不会"</b>，
+     *       明明有些已经掌握了</li>
+     *   <li>没有 {@code reviewItemId} → 掌握度按钮点了只能提示"缺少复习条目 ID"，
+     *       功能等于不存在</li>
+     * </ul>
+     *
+     * <p>错题表本身不存掌握度（那是复习条目的属性），所以要按
+     * {@code knowledgePoint} 去该学生的复习项里找对应条目。同一知识点可能在
+     * 多个计划里出现，取**最近一个计划**里的那条（按 planId 倒序的第一条），
+     * 与页面"当前掌握度"的语义一致。
+     */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> mistakes(Long courseId, CurrentUser.Principal me) {
         List<MistakeEntity> list = courseId == null
                 ? mistakeRepository.findByStudentIdOrderByLastWrongAtDesc(me.userId())
                 : mistakeRepository.findByStudentIdAndCourseIdOrderByWrongCountDesc(
                         me.userId(), courseId);
+
+        // 一次性把该学生在这门课下的复习项捞出来，按知识点建索引，
+        // 避免在循环里逐条查库（N+1）。courseId 为 null 时退化为不查。
+        Map<String, ReviewItemEntity> byPoint = new HashMap<>();
+        if (courseId != null) {
+            for (ReviewItemEntity it : itemRepository.findByCourseIdAndStudentId(
+                    courseId, me.userId())) {
+                // findByCourseIdAndStudentId 已按 planId desc 排序，
+                // 第一次出现的即"最近计划里的那条"，后面的不覆盖
+                byPoint.putIfAbsent(it.getKnowledgePoint(), it);
+            }
+        }
 
         List<Map<String, Object>> out = new ArrayList<>(list.size());
         for (MistakeEntity m : list) {
@@ -318,6 +348,18 @@ public class ReviewPlanService {
             item.put("knowledgePoint", m.getKnowledgePoint());
             item.put("wrongCount", m.getWrongCount());
             item.put("lastWrongAt", m.getLastWrongAt().toString());
+
+            ReviewItemEntity it = byPoint.get(m.getKnowledgePoint());
+            if (it != null) {
+                item.put("reviewItemId", String.valueOf(it.getId()));
+                item.put("mastery", it.getMastery() == null ? 0 : it.getMastery());
+            } else {
+                // 还没排进复习计划的知识点：reviewItemId 明确给 null（不是缺字段），
+                // mastery 给 null 而不是 0 —— 让前端能区分"没评估过"和"确实不会"。
+                // 页面当前对 null 的兜底是按 0 处理，行为不变，但语义是对的。
+                item.put("reviewItemId", null);
+                item.put("mastery", null);
+            }
             out.add(item);
         }
         return out;

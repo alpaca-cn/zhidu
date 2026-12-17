@@ -303,6 +303,39 @@ report(
   )
 )
 
+// ---------------------------------------------------------------- 7. 错题本：mastery 分组
+report(
+  '错题本 · mastery 分组与回写',
+  runProbe(
+    'mistake.html',
+    `
+    await sleep(800);
+    var txt = document.body.innerText;
+    var stats = document.querySelectorAll('.stats .num');
+    var chips = document.querySelectorAll('.chip');
+
+    // 数据里有 2 条 mastery<=1、2 条 >=2。如果后端没返回 mastery
+    // （或前端没读），4 条会全被当成 0 堆进"待攻克"。
+    var pendingNum = stats.length ? stats[0].innerText.trim() : '?';
+    var improvingNum = stats.length > 1 ? stats[1].innerText.trim() : '?';
+
+    return [
+      { name: '统计卡片渲染', pass: stats.length === 3, detail: String(stats.length) },
+      { name: '待攻克 = 2（mastery 0/1）', pass: pendingNum === '2', detail: pendingNum },
+      { name: '已回升 = 2（mastery 2/3）', pass: improvingNum === '2', detail: improvingNum },
+      { name: '已回升分组标题存在', pass: /已回升/.test(txt) },
+      { name: '掌握度按钮渲染（4 条 × 4 档）', pass: chips.length === 16, detail: String(chips.length) },
+      { name: '没有「缺少复习条目 ID」报错',
+        // reviewItemId 由后端返回后这条提示不该再出现
+        pass: !/缺少复习条目/.test(txt), detail: txt.slice(0, 100) },
+      { name: '没有页面级异常', pass: (window.__ASYNC_ERRORS__ || []).length === 0,
+        detail: (window.__ASYNC_ERRORS__ || []).join(' | ').slice(0, 200) },
+    ];
+`,
+    { wait: 900 }
+  )
+)
+
 console.log('')
 if (failures) {
   console.log(`✗ 共 ${failures} 项未通过`)

@@ -488,6 +488,7 @@ setTimeout(function () {
 // 页面清单：以仓库里实际存在的为准
 const loginPage = buildPage('views/login/index.vue')
 const chatPage = buildPage('views/chat/index.vue')
+const mistakePage = buildPage('views/mistake/index.vue')
 
 console.log('✓ vue 绑定已注册；页面模块数 login=' +
   (loginPage.js.match(/__modules\[/g) || []).length)
@@ -513,6 +514,49 @@ fs.writeFileSync(
 )
 
 console.log('✓ 已生成 .preview/{login,login-guest,chat,chat-streaming,chat-noendpoint}.html')
+
+// ---- 错题本页 ----
+// 这里刻意给"混合掌握度"的数据：既有 0/1（待攻克）也有 2/3（已回升），
+// 才能验证 mastery 真的被后端带回来了。之前后端不返回 mastery 时，
+// 页面把一切都当 0，全部堆在"待攻克"里——数据看着正常，其实是错的。
+const MISTAKE_ROWS = [
+  { knowledgePoint: '死锁的四个必要条件', wrongCount: 3, lastWrongAt: '2026-12-14T21:10:00',
+    mastery: 0, reviewItemId: 'ri_1', courseId: '1' },
+  { knowledgePoint: '银行家算法的安全性检查', wrongCount: 2, lastWrongAt: '2026-12-14T20:02:00',
+    mastery: 1, reviewItemId: 'ri_2', courseId: '1' },
+  // 已回升的两条：如果 mastery 丢失，它们会被错当成 0 混进"待攻克"
+  { knowledgePoint: '页面置换算法（LRU 与 OPT）', wrongCount: 2, lastWrongAt: '2026-12-13T19:40:00',
+    mastery: 2, reviewItemId: 'ri_3', courseId: '1' },
+  { knowledgePoint: '进程状态转换', wrongCount: 1, lastWrongAt: '2026-12-12T22:00:00',
+    mastery: 3, reviewItemId: 'ri_4', courseId: '1' },
+]
+
+const mistakeStub = `
+window.__MISTAKES__ = ${JSON.stringify(MISTAKE_ROWS)};
+(function () {
+  const base = window.fetch;
+  window.fetch = function (url, init) {
+    url = String(url);
+    if (url.indexOf('/mistakes') >= 0 && (!init || !init.method || init.method === 'GET')) {
+      log('fetch GET ' + url);
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: function () {
+          return Promise.resolve({ code: 'OK', data: { items: window.__MISTAKES__ } });
+        }
+      });
+    }
+    return base ? base(url, init) : Promise.reject(new Error('no base fetch'));
+  };
+})();
+`
+
+fs.writeFileSync(
+  path.join(OUT, 'mistake.html'),
+  htmlFor('错题本与掌握度', mistakePage, mistakeStub),
+  'utf8'
+)
+console.log('✓ 已生成 .preview/mistake.html')
 
 // ---------------------------------------------------------------- 截图
 

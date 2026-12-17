@@ -16,9 +16,21 @@ export interface Mistake {
   knowledgePoint: string
   wrongCount: number
   lastWrongAt: string
-  /** 0-3，缺省时页面按 0 处理 */
-  mastery?: number
+  /**
+   * 0-3。`null` 表示"该知识点还没排进复习计划，未评估"，
+   * 与"确实完全不会（0）"是两件事——页面显示时都按 0 兜底，
+   * 但保留 null 能让以后区分开。
+   */
+  mastery?: number | null
   courseId?: string
+  /**
+   * 对应的复习条目 ID。有它才能 PATCH 掌握度。
+   *
+   * 2026-12-17 起后端 `/api/v1/mistakes` 会返回（之前没有，
+   * 导致掌握度按钮点了只会提示"缺少复习条目 ID"）。
+   * 知识点还没排进计划时该字段为 null。
+   */
+  reviewItemId?: string | null
 }
 
 export interface ReviewItemRef {
