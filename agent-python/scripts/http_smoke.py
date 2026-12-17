@@ -21,6 +21,7 @@ Query 别名 `?lastSeq=` 是否真的被解析，这些在进程内测试里全�
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -28,6 +29,20 @@ import urllib.error
 import urllib.request
 
 sys.stdout.reconfigure(encoding="utf-8")
+
+# .env 里配了 INTERNAL_TOKEN 时，所有需要鉴权的接口都必须带这个头。
+#
+# 这个头以前是不加的——因为 main.py 没加载 .env，INTERNAL_TOKEN 恒为空，
+# 服务端走了"未配置就放行"的本地开发分支。加载逻辑修好之后，
+# 这里不加头就会全线 403。修的是脚本，**不是把服务端的校验关掉**：
+# 令牌校验本来就该生效，绕过去只是把问题藏起来。
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "")
 
 BASE = "http://127.0.0.1:8090"
 PASSED = 0
@@ -53,9 +68,12 @@ def check(label: str, cond: bool, detail: str = "") -> None:
 
 def req(method: str, path: str, body: dict | None = None, timeout: float = 20):
     data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"}
+    if INTERNAL_TOKEN:
+        headers["X-Internal-Token"] = INTERNAL_TOKEN
     r = urllib.request.Request(
         f"{BASE}{path}", data=data, method=method,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(r, timeout=timeout) as resp:
@@ -71,7 +89,8 @@ def req(method: str, path: str, body: dict | None = None, timeout: float = 20):
 def read_sse(path: str, timeout: float = 40) -> list[dict]:
     """读一条 SSE，返回解析后的帧列表（每个 data 行是一个 JSON 帧）。"""
     frames: list[dict] = []
-    r = urllib.request.Request(f"{BASE}{path}")
+    headers = {"X-Internal-Token": INTERNAL_TOKEN} if INTERNAL_TOKEN else {}
+    r = urllib.request.Request(f"{BASE}{path}", headers=headers)
     with urllib.request.urlopen(r, timeout=timeout) as resp:
         for raw in resp:
             line = raw.decode("utf-8", errors="replace").strip()
@@ -223,8 +242,11 @@ def main() -> int:
         "userId": "2", "role": "STUDENT", "courseId": "1",
         "messages": [{"role": "user", "content": "你好"}],
     }).encode()
+    stream_headers = {"Content-Type": "application/json"}
+    if INTERNAL_TOKEN:
+        stream_headers["X-Internal-Token"] = INTERNAL_TOKEN
     r = urllib.request.Request(f"{BASE}/internal/v1/agent/stream", data=body,
-                               headers={"Content-Type": "application/json"}, method="POST")
+                               headers=stream_headers, method="POST")
     got: list[str] = []
     with urllib.request.urlopen(r, timeout=40) as resp:
         for raw in resp:

@@ -55,6 +55,26 @@ EXEMPT_NAMES = {
 }
 EXEMPT_SUFFIXES = {".lock", ".png", ".jpg", ".jpeg", ".gif", ".mp4", ".zip", ".ico", ".pdf"}
 
+# 一眼就是假值的标记。命中这些的**不算泄露**。
+#
+# 为什么需要这一条：早期版本只有 "change-me"/"your-"/"xxx"/"<" 几个关键词，
+# 于是把两类完全正当的写法也报了红：
+#   - Java 里刻意的本地开发默认密钥（配套启动 WARN 提示上线前必须换）
+#   - 单测里的固定测试密钥（本来就不该是真的）
+# 这类误报的代价不是"多看两行"，而是**让人开始无视这个检查**——
+# 于是真正的泄露混在里面也不会被注意。宁可精确，不要"看起来严格"。
+#
+# 注意只放行"明显是占位"的形态；`sk-` 开头的 API Key 不在此列，
+# 因为真实 Key 与假 Key 在字符串形态上无法区分，那一类必须人工确认。
+PLACEHOLDER_MARKERS = (
+    "change-me", "change_me", "changeme",
+    "your-", "your_", "xxx", "<", "示例",
+    "local-dev", "dev-secret", "dev_secret", "development",
+    "unit-test", "test-secret", "test_secret", "testing",
+    "fake-", "fake_", "dummy", "placeholder", "example",
+    "not-a-secret", "nonsecret", "notreal",
+)
+
 
 def run(cmd: list[str]) -> str:
     try:
@@ -106,6 +126,7 @@ def main() -> int:
     # ---------- 3. 扫硬编码密钥 ----------
     print("\n=== 3. 扫硬编码密钥 ===")
     hits: list[str] = []
+    skipped: list[str] = []
     scanned = 0
     for f in tracked:
         p = REPO / f
@@ -121,10 +142,20 @@ def main() -> int:
         for pat, desc in SECRET_PATTERNS:
             for m in pat.finditer(text):
                 snippet = m.group(0)
-                # 示例文件里的占位值不算
-                if any(k in snippet.lower() for k in ("change-me", "your-", "xxx", "<", "示例")):
+                # 示例/占位值不算（见 PLACEHOLDER_MARKERS 的说明）
+                if any(k in snippet.lower() for k in PLACEHOLDER_MARKERS):
+                    skipped.append(f"{f}: {snippet[:50]}")
                     continue
                 hits.append(f"{f}: {desc} -> {snippet[:40]}")
+
+    # 跳过的也要列出来。静默放过和"根本没查"在日志上没法区分，
+    # 而这两件事的风险完全不同。
+    if skipped:
+        print(f"  · 跳过 {len(skipped)} 处明确占位值：")
+        for s in skipped[:6]:
+            print(f"      {s}")
+        if len(skipped) > 6:
+            print(f"      …… 另有 {len(skipped) - 6} 处")
 
     if hits:
         for h in hits[:10]:
