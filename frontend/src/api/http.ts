@@ -118,8 +118,20 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError('NETWORK', '连不上服务，请确认后端已启动（8081）', 0)
   }
 
-  if (res.status === 401) {
-    if (auth) handleUnauthenticated()
+  // 401 有两种完全不同的含义，不能合并成一句：
+  //
+  //   1. 带着 token 的请求被判失效 → "登录已过期"，要清 token 并跳登录页
+  //   2. **公开接口**（login / register，auth:false）返回 401
+  //      → 这是"用户名或密码错误"，是业务结果，不是会话过期
+  //
+  // 早先这里不看 `auth` 标志，一律抛"登录已过期"，
+  // 于是用户输错密码时看到的是"登录已过期，请重新登录"——
+  // 完全误导，会让人以为要重新登录，其实是密码错了。
+  //
+  // 公开接口的 401 必须**把后端原文案带出来**，所以这里不拦，落到下面
+  // 统一解析 ApiResponse 信封的分支，由后端决定说什么。
+  if (res.status === 401 && auth) {
+    handleUnauthenticated()
     throw new ApiError('UNAUTHENTICATED', '登录已过期，请重新登录', 401)
   }
 
