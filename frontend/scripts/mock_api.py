@@ -256,7 +256,14 @@ class Handler(BaseHTTPRequestHandler):
             if q:
                 hit = [c for c in pool if any(
                     tok in c["snippet"] for tok in _keywords(q))]
-                pool = hit or pool
+                # 未命中就返回空，**不能**回退成"全部内容"。
+                #
+                # 早期这里写的是 `pool = hit or pool`，结果「资料里有没有 RAID」
+                # 这类问题永远"命中" 16 条与 RAID 毫无关系的片段，
+                # 模型于是拿着死锁的内容去回答 RAID。
+                # 真实实现（ToolMockController）在 hits 为空时返回空列表，
+                # 桩必须一致——否则桩会把真问题掩盖掉。
+                pool = hit
             self._ok({"citations": pool[:limit], "total": len(pool[:limit]), "degraded": None})
             return
 
@@ -280,6 +287,29 @@ class Handler(BaseHTTPRequestHandler):
             limit = int((qs.get("limit") or ["300"])[0])
             self._ok({"chunks": CHUNKS[:limit], "total": len(CHUNKS),
                       "truncated": len(CHUNKS) > limit, "degraded": None})
+            return
+
+        # 真实掌握度（InternalLearningController 的对应实现）。
+        # M3 的 get_learning_stats 现在优先打这条，拿 review_items 的掌握度；
+        # 不打它就测不到"薄弱点来自真实数据"这条路径。
+        if path.endswith("/mastery"):
+            weak_only = (qs.get("weakOnly") or ["false"])[0].lower() == "true"
+            items = []
+            for m in MISTAKES:
+                mst = m.get("mastery")
+                mst = 0 if mst is None else int(mst)
+                if weak_only and mst >= 2:
+                    continue
+                items.append({
+                    "itemId": m.get("reviewItemId"),
+                    "knowledgePoint": m["knowledgePoint"],
+                    "summary": None,
+                    "mastery": mst,
+                    "status": "TODO",
+                    "estMinutes": 8,
+                })
+            avg = round(sum(i["mastery"] for i in items) / len(items), 2) if items else 0.0
+            self._ok({"courseId": "1", "items": items, "avgMastery": avg})
             return
 
         self._send(404, {"code": "NOT_FOUND", "message": f"mock 未实现: {path}"})
