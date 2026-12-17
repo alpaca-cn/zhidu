@@ -20,14 +20,21 @@ import { useRouter } from 'vue-router'
 import {
   createFolder,
   createCourse,
+  deleteFolder,
   getCourse,
   listCourses,
   listDocuments,
   listFolders,
+  listMembers,
+  addMember,
+  parentPathOf,
   revectorize,
+  selfIdOf,
+  updateFolder,
   uploadDocument,
   type CourseBrief,
   type CourseDetail,
+  type CourseMember,
   type DocumentItem,
   type FolderNode,
 } from '@/api/course'
@@ -79,6 +86,24 @@ const dragging = ref(false)
 const showFolderForm = ref(false)
 const folderName = ref('')
 const creatingFolder = ref(false)
+
+// ---------------- 编辑文件夹（改名 / 移动 / 删除） ----------------
+/** 正在重命名的文件夹 id；null = 没有在编辑 */
+const renamingId = ref<number | null>(null)
+const renameValue = ref('')
+/** 正在选"移动到哪个文件夹"的 id */
+const movingId = ref<number | null>(null)
+const moveTargetId = ref<number | null>(null)
+const folderBusy = ref(false)
+
+// ---------------- 成员管理 ----------------
+const showMembers = ref(false)
+const members = ref<CourseMember[]>([])
+const loadingMembers = ref(false)
+const memberError = ref('')
+const newMemberName = ref('')
+const newMemberRole = ref<'TEACHER' | 'STUDENT'>('STUDENT')
+const addingMember = ref(false)
 
 // ---------------- 新建课程 ----------------
 const showCourseForm = ref(false)
@@ -185,14 +210,23 @@ function findFolder(nodes: FolderNode[], id: number): FolderNode | null {
   return null
 }
 
-/** 当前文件夹的路径面包屑：从根到当前。 */
+/**
+ * 当前文件夹的路径面包屑：从根到当前。
+ *
+ * 用物化路径切，不用 parentId —— 后端 toView() 不返回 parentId
+ * （只有 id/name/path/depth/children）。早先这里按 parentId 往上爬，
+ * 因为拿到的一直是 undefined，面包屑永远只剩当前一层。
+ */
 const breadcrumb = computed<FolderNode[]>(() => {
   if (!currentFolderId.value) return []
   const chain: FolderNode[] = []
   let cur = findFolder(folders.value, currentFolderId.value)
   while (cur) {
     chain.unshift(cur)
-    cur = cur.parentId ? findFolder(folders.value, cur.parentId) : null
+    const pp = parentPathOf(cur.path)
+    if (pp === '/') break
+    const pid = selfIdOf(pp)
+    cur = pid != null ? findFolder(folders.value, pid) : null
   }
   return chain
 })
@@ -233,6 +267,189 @@ async function submitFolder(): Promise<void> {
     errorMsg.value = errorText(e)
   } finally {
     creatingFolder.value = false
+  }
+}
+
+/**
+ * 树拍平成列表，供侧栏渲染用。
+ *
+ * 后端返回的是嵌套结构（children），但侧栏要的是"带缩进的平铺列表"——
+ * 用 depth 控制缩进比递归组件简单，也不会因为层级深出现嵌套列表的样式问题。
+ *
+ * 之前的实现直接 v-for 顶层 folders，子文件夹永远不显示
+ * （注释里说"用 depth 表达缩进"，但数据源还是顶层的，depth 全是 0）。
+ */
+const flatFolders = computed<FolderNode[]>(() => {
+  const out: FolderNode[] = []
+  const walk = (nodes: FolderNode[]): void => {
+    for (const n of nodes) {
+      out.push(n)
+      if (n.children?.length) walk(n.children)
+    }
+  }
+  walk(folders.value)
+  return out
+})
+
+// ================================================================
+// 文件夹编辑（改名 / 移动 / 删除）
+// ================================================================
+
+function startRename(f: FolderNode): void {
+  renamingId.value = f.id
+  renameValue.value = f.name
+  movingId.value = null
+  notice.value = ''
+  errorMsg.value = ''
+}
+
+function cancelRename(): void {
+  renamingId.value = null
+  renameValue.value = ''
+}
+
+async function submitRename(f: FolderNode): Promise<void> {
+  const name = renameValue.value.trim()
+  if (!name) {
+    errorMsg.value = '文件夹名不能为空'
+    return
+  }
+  if (name === f.name) {
+    cancelRename()
+    return
+  }
+  folderBusy.value = true
+  errorMsg.value = ''
+  try {
+    await updateFolder(f.id, { name })
+    cancelRename()
+    await loadCourseData()
+    notice.value = '已重命名'
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+/** 当前文件夹的父级 id（从物化路径推，不依赖后端返回 parentId）。 */
+function parentIdOf(f: FolderNode): number | null {
+  const pp = parentPathOf(f.path)
+  if (pp === '/') return null
+  return selfIdOf(pp)
+}
+
+function startMove(f: FolderNode): void {
+  movingId.value = f.id
+  moveTargetId.value = parentIdOf(f)
+  renamingId.value = null
+  notice.value = ''
+  errorMsg.value = ''
+}
+
+function cancelMove(): void {
+  movingId.value = null
+  moveTargetId.value = null
+}
+
+/**
+ * 可以移动到的目标列表。
+ *
+ * 排除自己和自己的子树 —— 把自己移到自己的子孙下面，物化路径会成环，
+ * 树就再也遍历不出来了。后端有校验，但前端不该让用户点到这一步。
+ */
+const moveTargets = computed<FolderNode[]>(() => {
+  if (movingId.value == null) return []
+  const self = findFolder(folders.value, movingId.value)
+  if (!self) return flatFolders.value
+  return flatFolders.value.filter((f) => {
+    if (f.id === self.id) return false
+    // 排除自己的子孙：路径以 self.path 开头即是
+    return !f.path.startsWith(self.path)
+  })
+})
+
+async function submitMove(f: FolderNode): Promise<void> {
+  if (moveTargetId.value === parentIdOf(f)) {
+    cancelMove()
+    return
+  }
+  folderBusy.value = true
+  errorMsg.value = ''
+  try {
+    // 注意：这里必须能传 null（表示移到根级），
+    // 所以用 parentId: null 而不是省略字段
+    await updateFolder(f.id, { parentId: moveTargetId.value })
+    cancelMove()
+    await loadCourseData()
+    notice.value = '已移动'
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+async function removeFolder(f: FolderNode): Promise<void> {
+  const count = (documentsByFolder.value[f.id] || []).length
+  const msg = count
+    ? `删除「${f.name}」？\n里面的 ${count} 份文档不会被删除，会移到根目录。`
+    : `删除「${f.name}」？子文件夹会一起删掉。`
+  if (!confirm(msg)) return
+
+  folderBusy.value = true
+  errorMsg.value = ''
+  try {
+    const r = await deleteFolder(f.id)
+    if (currentFolderId.value === f.id) {
+      currentFolderId.value = null
+    }
+    await loadCourseData()
+    notice.value = r.movedDocuments
+      ? `已删除文件夹，${r.movedDocuments} 份文档移到根目录`
+      : '已删除文件夹'
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    folderBusy.value = false
+  }
+}
+
+// ================================================================
+// 成员管理
+// ================================================================
+
+async function openMembers(): Promise<void> {
+  showMembers.value = true
+  memberError.value = ''
+  if (!courseId.value) return
+  loadingMembers.value = true
+  try {
+    members.value = await listMembers(courseId.value)
+  } catch (e) {
+    memberError.value = errorText(e)
+  } finally {
+    loadingMembers.value = false
+  }
+}
+
+async function submitAddMember(): Promise<void> {
+  const username = newMemberName.value.trim()
+  if (!courseId.value || !username) {
+    memberError.value = '请输入用户名'
+    return
+  }
+  addingMember.value = true
+  memberError.value = ''
+  try {
+    await addMember(courseId.value, username, newMemberRole.value)
+    newMemberName.value = ''
+    members.value = await listMembers(courseId.value)
+    notice.value = '已添加成员'
+  } catch (e) {
+    memberError.value = errorText(e)
+  } finally {
+    addingMember.value = false
   }
 }
 
@@ -501,10 +718,58 @@ onBeforeUnmount(stopPoll)
         <span v-if="courseDetail?.inviteCode" class="invite">
           邀请码 <code>{{ courseDetail.inviteCode }}</code>
         </span>
+        <button
+          v-if="courseId"
+          type="button"
+          class="btn tiny members-btn"
+          @click="openMembers"
+        >
+          成员 {{ courseDetail?.memberCount ?? '' }}
+        </button>
       </div>
 
       <p v-if="errorMsg" class="msg error" role="alert">{{ errorMsg }}</p>
       <p v-if="notice" class="msg ok">{{ notice }}</p>
+
+      <!-- 成员管理面板 -->
+      <section v-if="showMembers" class="members-panel">
+        <header class="members-head">
+          <h2>课程成员</h2>
+          <button type="button" class="btn tiny" @click="showMembers = false">关闭</button>
+        </header>
+
+        <p v-if="loadingMembers" class="members-hint">加载中…</p>
+        <p v-else-if="memberError" class="msg error">{{ memberError }}</p>
+        <ul v-else class="member-list">
+          <li v-for="m in members" :key="m.userId">
+            <span class="member-name">{{ m.name }}</span>
+            <span class="member-role" :class="m.role.toLowerCase()">
+              {{ m.role === 'TEACHER' ? '教师' : '学生' }}
+            </span>
+          </li>
+          <li v-if="!members.length" class="members-hint">还没有成员</li>
+        </ul>
+
+        <!-- 教师可以直接按用户名加人；学生只能用邀请码自助加入 -->
+        <form v-if="canManage" class="member-add" @submit.prevent="submitAddMember">
+          <input
+            v-model="newMemberName"
+            type="text"
+            placeholder="用户名"
+            :disabled="addingMember"
+          />
+          <select v-model="newMemberRole" :disabled="addingMember">
+            <option value="STUDENT">学生</option>
+            <option value="TEACHER">教师</option>
+          </select>
+          <button type="submit" class="btn tiny primary" :disabled="addingMember">
+            {{ addingMember ? '…' : '添加' }}
+          </button>
+        </form>
+        <p v-else class="members-hint">
+          学生无法直接加人。把上方邀请码发给同学，让他们自行加入。
+        </p>
+      </section>
 
       <!-- 没有课程 -->
       <div v-if="!courses.length && !loading" class="empty">
@@ -530,22 +795,68 @@ onBeforeUnmount(stopPoll)
             <p v-if="!folders.length" class="tree-empty">还没有文件夹</p>
 
             <ul v-else class="tree-list">
-              <li v-for="f in folders" :key="f.id">
-                <button
-                  type="button"
-                  class="tree-item"
-                  :class="{ active: currentFolderId === f.id }"
+              <li v-for="f in flatFolders" :key="f.id">
+                <!-- 重命名态：输入框替换整行 -->
+                <form
+                  v-if="renamingId === f.id"
+                  class="folder-rename"
                   :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
-                  @click="openFolder(f.id)"
+                  @submit.prevent="submitRename(f)"
                 >
-                  <span class="folder-icon" aria-hidden="true">
-                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
-                      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5h5.1A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z" />
-                    </svg>
+                  <input
+                    v-model="renameValue"
+                    type="text"
+                    :disabled="folderBusy"
+                    autofocus
+                    @keyup.esc="cancelRename"
+                  />
+                  <button type="submit" :disabled="folderBusy">{{ folderBusy ? '…' : '存' }}</button>
+                  <button type="button" :disabled="folderBusy" @click="cancelRename">取消</button>
+                </form>
+
+                <!-- 移动态：选目标文件夹 -->
+                <div
+                  v-else-if="movingId === f.id"
+                  class="folder-move"
+                  :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
+                >
+                  <span class="move-label">移到</span>
+                  <select v-model="moveTargetId" :disabled="folderBusy">
+                    <option :value="null">（根目录）</option>
+                    <option v-for="t in moveTargets" :key="t.id" :value="t.id">
+                      {{ '　'.repeat(t.depth || 0) }}{{ t.name }}
+                    </option>
+                  </select>
+                  <button type="button" :disabled="folderBusy" @click="submitMove(f)">
+                    {{ folderBusy ? '…' : '确定' }}
+                  </button>
+                  <button type="button" :disabled="folderBusy" @click="cancelMove">取消</button>
+                </div>
+
+                <!-- 正常态 -->
+                <div v-else class="tree-row">
+                  <button
+                    type="button"
+                    class="tree-item"
+                    :class="{ active: currentFolderId === f.id }"
+                    :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
+                    @click="openFolder(f.id)"
+                  >
+                    <span class="folder-icon" aria-hidden="true">
+                      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
+                        <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5h5.1A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z" />
+                      </svg>
+                    </span>
+                    <span class="folder-name">{{ f.name }}</span>
+                    <small>{{ (documentsByFolder[f.id] || []).length }}</small>
+                  </button>
+                  <!-- 只有管理权限才出现操作菜单 -->
+                  <span v-if="canManage" class="folder-ops">
+                    <button type="button" title="重命名" @click.stop="startRename(f)">改</button>
+                    <button type="button" title="移动" @click.stop="startMove(f)">移</button>
+                    <button type="button" title="删除" class="danger" @click.stop="removeFolder(f)">删</button>
                   </span>
-                  <span class="folder-name">{{ f.name }}</span>
-                  <small>{{ (documentsByFolder[f.id] || []).length }}</small>
-                </button>
+                </div>
               </li>
             </ul>
 
@@ -1005,6 +1316,212 @@ onBeforeUnmount(stopPoll)
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* ---------- 文件夹行：条目 + 右侧操作 ---------- */
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tree-row .tree-item {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+ * 操作按钮默认不显示，hover 或键盘聚焦时出现。
+ * 常驻显示会让树看起来很吵（每个文件夹三个按钮），
+ * 但完全隐藏又不好发现——所以用 hover + focus-within 兼顾。
+ */
+.folder-ops {
+  display: flex;
+  gap: 1px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.tree-row:hover .folder-ops,
+.tree-row:focus-within .folder-ops {
+  opacity: 1;
+}
+
+.folder-ops button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.folder-ops button:hover {
+  border-color: var(--fg);
+  color: var(--fg);
+}
+
+.folder-ops button.danger:hover {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+/* ---------- 重命名 / 移动 的内联表单 ---------- */
+.folder-rename,
+.folder-move {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-right: 6px;
+}
+
+.folder-rename input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--fg);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.folder-rename button,
+.folder-move button {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.folder-rename button[type='submit'],
+.folder-move button:first-of-type {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.folder-move .move-label {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.folder-move select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-family: inherit;
+}
+
+/* ---------- 成员管理 ---------- */
+.members-btn {
+  margin-left: auto;
+}
+
+.members-panel {
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.members-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.member-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.member-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 12.5px;
+}
+
+.member-role {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--muted);
+}
+
+.member-role.teacher {
+  background: color-mix(in srgb, #2f6fb5 13%, transparent);
+  color: #26578c;
+}
+
+.members-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.member-add {
+  display: flex;
+  gap: 6px;
+}
+
+.member-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.member-add select {
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-family: inherit;
 }
 
 .tree-empty {

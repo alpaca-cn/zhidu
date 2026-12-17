@@ -9,6 +9,7 @@ import { isLoggedIn } from '@/api/auth'
  *   /login      登录 / 注册（M1）
  *   /kb         资料库：课程 / 文件夹 / 上传（M1 保底）
  *   /chat       流式问答（M1 保底）
+ *   /review     复习计划（M2）
  *   /mistake    错题本（M3）
  *
  * 守卫只拦「是否登录」，不做「角色能进哪个页面」：
@@ -41,6 +42,12 @@ const router = createRouter({
       name: 'chat',
       component: () => import('@/views/chat/index.vue'),
       meta: { title: '问答' },
+    },
+    {
+      path: '/review',
+      name: 'review',
+      component: () => import('@/views/review/index.vue'),
+      meta: { owner: 'M2', title: '复习计划' },
     },
     {
       path: '/mistake',
