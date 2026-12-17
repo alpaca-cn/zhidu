@@ -133,7 +133,28 @@ public class WsBridge {
     private void dispatch(String runId, String event, String data, RunControl.Signal signal) {
         JsonNode node = agentClient.parseData(data);
 
+        // Python 的 SSE data 是**完整帧**：{v, runId, seq, ts, type, data:{...}}。
+        // 业务字段（t / citations / callId …）在里层的 data 里。
+        //
+        // 踩过的坑：这里原本直接把整帧当业务对象读 node.get("t")，
+        // 永远读不到（顶层没有 t），于是所有 token 都是空字符串、
+        // 引用也是空的——但 WS 帧数量看起来完全正常（392 帧），
+        // 只是每帧内容都是空的。表现为"回答完成、耗时有值、正文 0 字"。
+        if (node.has("data") && node.get("data").isObject()) {
+            node = node.get("data");
+        }
+
         switch (event) {
+            case "run.start" -> {
+                // Python 侧也会发 run.start（带 model / toolsAvailable）。
+                // WsBridge 自己在开跑前已经发过一帧 RUN_START（带 skillId/model），
+                // 所以这里不重复下发——但**不能让它掉进 default 打"未知事件"**，
+                // 否则日志会误导排查方向（看起来像协议不匹配）。
+                log.debug("run {} Python 侧 run.start: model={} tools={}",
+                        runId, text(node, "model"), node.has("toolsAvailable")
+                                ? node.get("toolsAvailable").size() : 0);
+            }
+
             case "citation" -> {
                 // 契约要求：citation 必须先于第一个 token
                 Object citations = node.has("citations") ? node.get("citations") : node;
@@ -151,26 +172,30 @@ public class WsBridge {
             }
 
             case "tool.call" -> registry.emit(runId, FrameType.TOOL_CALL, Map.of(
-                    "callId", text(node, "callId"),
-                    "name", text(node, "name"),
+                    "callId", textOrEmpty(node, "callId"),
+                    "name", textOrEmpty(node, "name"),
                     "args", node.has("args") ? node.get("args") : java.util.Map.of(),
-                    "display", text(node, "display")));
+                    "display", textOrEmpty(node, "display")));
 
             case "tool.result" -> registry.emit(runId, FrameType.TOOL_RESULT, Map.of(
-                    "callId", text(node, "callId"),
+                    "callId", textOrEmpty(node, "callId"),
                     "ok", node.has("ok") && node.get("ok").asBoolean(),
                     "latencyMs", node.has("latencyMs") ? node.get("latencyMs").asLong() : 0L,
-                    "summary", text(node, "summary"),
-                    "degraded", node.has("degraded") ? node.get("degraded").asText() : null));
+                    "summary", textOrEmpty(node, "summary"),
+                    // degraded 可能是 null（没有降级时 Python 会显式发 null）。
+                    // Map.of 不接受 null 值——直接放 null 会抛 NPE，
+                    // 而 NPE 的 getMessage() 是 null，日志只会打"读取 Agent 流失败: null"，
+                    // 完全看不出是这里。实测这会把整条流打断在第一个工具返回之后。
+                    "degraded", textOrEmpty(node, "degraded")));
 
             case "confirm.required" -> {
                 // 先下发帧，然后阻塞等前端的 confirm 上行帧
-                String callId = text(node, "callId");
+                String callId = textOrEmpty(node, "callId");
                 registry.emit(runId, FrameType.CONFIRM_REQUIRED, Map.of(
                         "callId", callId,
-                        "name", text(node, "name"),
+                        "name", textOrEmpty(node, "name"),
                         "args", node.has("args") ? node.get("args") : java.util.Map.of(),
-                        "risk", text(node, "risk")));
+                        "risk", textOrEmpty(node, "risk")));
 
                 String decision = control.awaitConfirm(runId, callId, 120_000L);
                 log.info("run {} 工具确认 {} → {}", runId, callId, decision);
@@ -179,7 +204,10 @@ public class WsBridge {
                 // 同一个 confirm 接口；实际由 AgentClient 的 confirm 方法处理
             }
 
-            case "done" -> {
+            case "done", "run.end" -> {
+                // Python 侧 M3 重构后发的是 run.end（不是 done）。
+                // 只认 done 的话：run.end 掉进 default 被忽略 →
+                // 前端永远收不到 run.end 帧 → 一直卡在"正在组织答案"。
                 Object usage = node.has("usage") ? node.get("usage") : java.util.Map.of();
                 registry.emit(runId, FrameType.RUN_END, Map.of(
                         "finishReason", signal.isCancelled() ? "cancel" : "stop",
@@ -203,6 +231,22 @@ public class WsBridge {
             return null;
         }
         return node.get(field).asText();
+    }
+
+    /**
+     * 取文本字段，缺失或 null 时返回空串。
+     *
+     * <p><b>为什么不能用 {@link #text}</b>：它的返回值会直接放进
+     * {@code Map.of(...)}，而 {@code Map.of} <b>不接受 null 值</b>——
+     * 一旦 Python 帧里某个字段是 null（例如没有降级时的 {@code degraded}），
+     * 就抛 NPE。NPE 的 message 是 null，日志只剩
+     * "读取 Agent 流失败: null"，极难定位。
+     *
+     * <p>所以凡是喂给 {@code Map.of} 的字段，一律走这个方法。
+     */
+    private static String textOrEmpty(JsonNode node, String field) {
+        String v = text(node, field);
+        return v == null ? "" : v;
     }
 
     /** 优雅关闭：等一会儿让在跑的任务发完 run.end。 */

@@ -1,16 +1,19 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { isLoggedIn } from '@/api/auth'
 
 /**
  * 路由表。
  *
- * D0 只放一个落地页，用于验证前端能起来。
- * 后续由三人按页面分工添加：
- *   M1: /login  /chat
- *   M2: /kb  /review  /course
- *   M3: /mistake
+ * 页面归属：
+ *   /           落地页（M1）
+ *   /login      登录 / 注册（M1）
+ *   /kb         资料库：课程 / 文件夹 / 上传（M1 保底）
+ *   /chat       流式问答（M1 保底）
+ *   /mistake    错题本（M3）
  *
- * 注：本文件归 M1 维护（路由唯一出口）。M3 的 /mistake 条目由 M3 添加，
- * 只新增了一条、未改动他人条目——如需调整命名或加守卫，请 M1 直接改。
+ * 守卫只拦「是否登录」，不做「角色能进哪个页面」：
+ * 前端守卫永远不是权限边界，真正的拦截在 M2 的 AuthzService。
+ * 两边各写一套口径迟早不一致——所以这里只做最薄的一层。
  */
 const router = createRouter({
   history: createWebHistory(),
@@ -19,6 +22,25 @@ const router = createRouter({
       path: '/',
       name: 'home',
       component: () => import('@/views/HomeView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/login/index.vue'),
+      meta: { public: true, title: '登录' },
+    },
+    {
+      path: '/kb',
+      name: 'kb',
+      component: () => import('@/views/kb/index.vue'),
+      meta: { title: '资料库' },
+    },
+    {
+      path: '/chat',
+      name: 'chat',
+      component: () => import('@/views/chat/index.vue'),
+      meta: { title: '问答' },
     },
     {
       path: '/mistake',
@@ -27,6 +49,12 @@ const router = createRouter({
       meta: { owner: 'M3', title: '错题本与掌握度' },
     },
   ],
+})
+
+router.beforeEach((to) => {
+  if (to.meta.public) return true
+  if (isLoggedIn()) return true
+  return { path: '/login', query: { redirect: to.fullPath } }
 })
 
 export default router

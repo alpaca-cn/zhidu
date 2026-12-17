@@ -90,7 +90,11 @@ public class FolderService {
     }
 
     private TreeNode build(FolderEntity node, Map<Long, List<FolderEntity>> byParent) {
-        List<FolderEntity> kids = byParent.getOrDefault(node.getId(), List.of());
+        // 必须包一层可变的 ArrayList：
+        // getOrDefault 的默认值 List.of() 是**不可变**的，直接 kids.sort() 会抛
+        // UnsupportedOperationException。表现为"只要有叶子文件夹，整棵树就 500"——
+        // 空树时 build 不被调用，所以这个 bug 在建第一个文件夹前不会暴露。
+        List<FolderEntity> kids = new ArrayList<>(byParent.getOrDefault(node.getId(), List.of()));
         List<TreeNode> children = new ArrayList<>(kids.size());
         kids.sort(Comparator.comparing(FolderEntity::getId));
         for (FolderEntity k : kids) {

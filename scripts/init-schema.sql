@@ -4,6 +4,16 @@
 -- 特性：中文全文检索用 MySQL ngram 分词（无 Elasticsearch）
 -- ============================================================
 
+-- 必须放在最前面：告诉 MySQL 这个脚本是 UTF-8 的。
+--
+-- 没有这行时，客户端（尤其 Windows 下的 mysql.exe 或 docker exec 的默认连接）
+-- 会按 latin1 解析脚本内容，中文种子数据（张老师、操作系统）被存成
+-- "å¼ è€ å¸ˆ" 这种双重编码。文件本身是对的，坏在传输环节。
+--
+-- 踩过：页面显示用户名乱码、课程名乱码，但接口返回的 JSON 里
+-- HEX() 查出来是 C3A5C2BC... 而不是 E5BCA0...，才定位到是双重编码。
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS zhidu
   DEFAULT CHARACTER SET utf8mb4
   DEFAULT COLLATE utf8mb4_unicode_ci;

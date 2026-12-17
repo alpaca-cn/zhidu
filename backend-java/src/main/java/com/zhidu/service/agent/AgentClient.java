@@ -62,6 +62,16 @@ public class AgentClient {
         this.requestTimeout = Duration.ofSeconds(requestTimeoutSeconds);
         this.http = HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
+                // 必须显式指定 HTTP/1.1。
+                //
+                // JDK HttpClient 默认 HTTP_2，对 http:// 会先发 h2c 升级请求；
+                // 而 uvicorn 只支持 HTTP/1.1，升级请求被拒（Agent 日志里是
+                // "Unsupported upgrade request" / "Invalid HTTP request received"），
+                // Java 侧看到的是 400/422。表现为"前端连上 WS 了但永远没有帧"。
+                //
+                // 这个坑很隐蔽：curl 直连 Agent 是 200（curl 默认 1.1），
+                // 只有 Java 客户端会中招。
+                .version(HttpClient.Version.HTTP_1_1)
                 .build();
         log.info("Agent 客户端就绪 baseUrl={} 超时 {}s", this.baseUrl, requestTimeoutSeconds);
     }
@@ -117,7 +127,10 @@ public class AgentClient {
         HttpRequest req;
         try {
             req = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/internal/v1/qa-runs"))
+                    // Python 侧 M3 重构后的路径是 /internal/v1/agent/stream
+                    //（"建流合一"）。原来这里写的是 /internal/v1/qa-runs——
+                    // 那是 M3 旧接口，重构后 404，表现为"前端连上 WS 但永远没有帧"。
+                    .uri(URI.create(baseUrl + "/internal/v1/agent/stream"))
                     .timeout(requestTimeout)
                     .header("Content-Type", "application/json")
                     .header("Accept", "text/event-stream")
@@ -139,8 +152,17 @@ public class AgentClient {
         }
 
         if (resp.statusCode() != 200) {
-            log.warn("Agent 返回非 200: {}", resp.statusCode());
-            closeQuietly(resp.body());
+            // 读一下响应体：422 时 FastAPI 会给出缺哪个字段，
+            // 不读的话日志里只有 "非 200: 422"，排查得靠猜
+            String bodyText = "";
+            try (java.io.InputStream in = resp.body()) {
+                bodyText = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                // 读不到就算了，不影响主流程
+            }
+            log.warn("Agent 返回非 200: {}，响应: {}", resp.statusCode(),
+                    bodyText.length() > 400 ? bodyText.substring(0, 400) : bodyText);
+            log.debug("发给 Agent 的请求体: {}", body);
             return false;
         }
 
@@ -198,7 +220,9 @@ public class AgentClient {
     public void cancel(String runId) {
         try {
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/api/v1/agent/runs/" + runId + "/cancel"))
+                    // Python 侧实际路径：/qa-runs/{runId}/cancel
+                    //（原来写的是 /api/v1/agent/runs/{id}/cancel，同样对不上）
+                    .uri(URI.create(baseUrl + "/qa-runs/" + runId + "/cancel"))
                     .timeout(Duration.ofSeconds(5))
                     .header("X-Internal-Token", internalToken)
                     .POST(HttpRequest.BodyPublishers.ofString("{}"))
