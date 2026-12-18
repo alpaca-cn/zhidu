@@ -19,7 +19,9 @@ WORKDIR /app
 
 # 先拷依赖清单，利用层缓存
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# pip 走国内镜像：实测直连 pypi.org 时 600 秒都装不完（apt 也慢）
+RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple \
+        --trusted-host pypi.tuna.tsinghua.edu.cn -r requirements.txt
 
 # 再拷应用代码
 COPY app ./app
