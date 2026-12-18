@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 落地页：项目说明 + 三服务连通检查。
+ * 落地页：项目说明 + 服务连通检查。
  *
- * 作用：D0 用来验证「前端能起来 + 能连上 Go 边缘层」。
- * D1 起由 M1 换成真正的登录页。
+ * 作用：验证「前端能起来 + 能连上后端」。
+ * 登录后由各功能页接管；这个页面是未登录访问时的门面。
  */
 import { onMounted, ref } from 'vue'
 import { getHealth } from '@/api/health'
@@ -32,10 +32,10 @@ onMounted(async () => {
   try {
     const res = await getHealth()
     health.value = res.ok ? 'up' : 'down'
-    detail.value = `edge-go 已连通 · ${res.time}`
+    detail.value = `后端服务正常 · ${res.time}`
   } catch (e) {
     health.value = 'down'
-    detail.value = '边缘层未连通，请确认 edge-go 已在 8080 启动'
+    detail.value = '后端服务未连通，请确认服务已启动'
   }
 })
 </script>
@@ -64,7 +64,7 @@ onMounted(async () => {
     </section>
 
     <footer>
-      <p>骨架版本 0.1.0 · D0 环境验证用 · 正式页面由三人分工实现</p>
+      <p>知渡 · 教学支持系统 · <router-link to="/login">教师 / 学生登录</router-link></p>
     </footer>
   </main>
 </template>

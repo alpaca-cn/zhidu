@@ -1,0 +1,22 @@
+# ---- 依赖与产物（镜像里会重新装/构建）----
+node_modules/
+dist/
+.vite/
+
+# ---- 本地预览产物 ----
+.preview/
+test-results/
+playwright-report/
+
+# ---- 本地配置 ----
+.env
+.env.*
+!.env.example
+
+# ---- 日志 ----
+*.log
+*.out.log
+*.err.log
+
+# ---- 本地脚本（不需要进镜像）----
+scripts/

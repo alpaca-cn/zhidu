@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  构建用 Maven 配置：走阿里云镜像。
+
+  为什么需要：docker build 里从 Maven Central 拉依赖，
+  实测 145MB 的基础镜像都要下 10 分钟以上、900 秒超时都下不完。
+  阿里云镜像是国内标准做法，能把依赖下载时间降到 1 分钟级。
+
+  注意：这只影响「构建镜像时拉依赖」，不影响运行时。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0
+                              https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>aliyun</id>
+      <name>Aliyun Maven Mirror</name>
+      <url>https://maven.aliyun.com/repository/public</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

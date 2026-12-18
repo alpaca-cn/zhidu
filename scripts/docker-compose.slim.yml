@@ -1,0 +1,170 @@
+# ============================================================
+# 线上精简版（2 vCPU / 4 GiB / 2 Mbps）
+# ============================================================
+# 与 docker-compose.yml 的区别：
+#   - 每个服务加了 mem_limit，总内存预算 ≤ 3.2GB（留 ~800MB 给 OS）
+#   - 只跑 mysql + redis + java + agent + frontend(nginx)
+#   - **不跑** minio（D1 就没用上）、ollama（默认走百炼）、任何 ES/Kafka
+#
+# 启动：
+#   docker compose -f scripts/docker-compose.slim.yml up -d --build
+#
+# 内存预算（docs/internal/04-执行计划-知渡.md §7.1）：
+#   MySQL 480m + Redis 128m + Java 768m + Agent 384m + Frontend 64m
+#   = 1.8GB 上限（实际 RSS 会更低），给 OS/Docker 留出余量
+#
+# 注意：`docker stats` 看的是 RSS 不是 limit。验收标准是
+#       `docker stats` 里各部门加起来 < 3.2GB。
+#
+# 独立 project 名：避免与本地 docker-compose.yml 的 `scripts_*` 卷/网络冲突
+# （两个 compose 文件都在 scripts/ 目录下，不加 name 会共用 "scripts" 这个 project）
+name: zhidu-slim
+# ============================================================
+
+services:
+  mysql:
+    image: mysql:8
+    container_name: zhidu-mysql
+    restart: unless-stopped
+    mem_limit: 480m
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-zhidu123456}
+      MYSQL_DATABASE: zhidu
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --ngram-token-size=2
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=50
+    # 线上不把 3306 暴露到公网；只给同网络的 java 用
+    expose:
+      - "3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./init-schema.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: zhidu-redis
+    restart: unless-stopped
+    mem_limit: 128m
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    expose:
+      - "6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  java:
+    build:
+      context: ../backend-java
+      dockerfile: Dockerfile
+    container_name: zhidu-java
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # 容器内用服务名，不是 127.0.0.1
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DB: zhidu
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-zhidu123456}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      # Agent 也是服务名
+      AGENT_BASE_URL: http://agent:8090
+      # 内网令牌：java 与 agent 必须一致
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-in-dev}
+      # 密钥从宿主注入（**不要写进镜像**）
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:?需要 EMBEDDING_API_KEY（在 deploy/.env 里设）}
+      JWT_SECRET: ${JWT_SECRET:?需要 JWT_SECRET（至少 32 字节）}
+      JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseSerialGC"
+      TZ: Asia/Shanghai
+    ports:
+      # 只暴露 java 的 8081（由反向代理/网关照进来）
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  agent:
+    build:
+      context: ../agent-python
+      dockerfile: Dockerfile
+    container_name: zhidu-agent
+    restart: unless-stopped
+    mem_limit: 384m
+    depends_on:
+      java:
+        condition: service_healthy
+    environment:
+      # Agent 回调 Java 的内网地址
+      JAVA_BASE_URL: http://java:8081
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-in-dev}
+      # LLM（AI STORE）
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://aistore.hztele.com.cn/v1}
+      LLM_API_KEY: ${LLM_API_KEY:?需要 LLM_API_KEY（在 deploy/.env 里设）}
+      LLM_MODEL: ${LLM_MODEL:-Qwen3.8-flash}
+      # JWT 只验签，密钥必须与 Java 一致
+      JWT_SECRET: ${JWT_SECRET:?需要 JWT_SECRET}
+      TZ: Asia/Shanghai
+    expose:
+      # 只在内网暴露，不要 ports
+      - "8090"
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: zhidu-frontend
+    restart: unless-stopped
+    mem_limit: 64m
+    depends_on:
+      java:
+        condition: service_started
+    ports:
+      # 线上入口：nginx 80 同时托管 dist 和反代 /api /ws → java:8081
+      - "${HTTP_PORT:-80}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  mysql-data:
+  redis-data:
+
+# 网络/卷名由顶部的 name: zhidu-slim 决定 → zhidu-slim_default / zhidu-slim_mysql-data，
+# 不会跟本地脚本的 scripts_* 撞上。
+
+# ============================================================
+# 为什么这里没有 minio
+# ============================================================
+# D1 的入库流程是「文件流 → 解析 → 落 chunks」，**原文件不保存**；
+# MinIO 是 D2 分片上传才需要的，而分片上传没实现（D4 已砍）。
+# 所以线上不放 minio —— 省 256MB，也少一个会挂的组件。
+#
+# 为什么没有 ollama
+# =================
+# embedding 主路是百炼（60ms/条，不占本地内存）。
+# Ollama 要 700–900MB，2C4G 装不下，默认不开。
+# 降级路径（百炼挂 → 纯 BM25）不依赖 Ollama，已实测可用。

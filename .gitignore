@@ -1,4 +1,4 @@
-# ---- 系统 / 编辑器 ----
+﻿# ---- 系统 / 编辑器 ----
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -107,3 +107,9 @@ temp/
 *.tmp
 *.bak
 *.orig
+# ---- 部署产物（含密钥/课件原文/体积大，**绝不入库**）----
+# deploy/.env 是密钥；deploy/vectors.sql 含课件原文且 1.2MB。
+# 模板 deploy/.env.example 要保留。
+deploy/.env
+deploy/vectors.sql
+deploy/*.sql

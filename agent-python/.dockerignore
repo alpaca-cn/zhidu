@@ -1,0 +1,29 @@
+# ---- 虚环境与缓存（镜像里会重新装依赖）----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- 本地配置与密钥（绝对不能进镜像）----
+.env
+.env.*
+!.env.example
+
+# ---- 日志 ----
+*.log
+*.out.log
+*.err.log
+
+# ---- 本地验证产物（体积大且含课件原文）----
+.test_chunks.json
+chunks.json
+exam_live_result.json
+audit_result.json
+
+# ---- 测试与脚本（运行镜像不需要）----
+tests/
+scripts/
+# 注：scripts/ 保留给本地工具；镜像里不需要，少几 MB
