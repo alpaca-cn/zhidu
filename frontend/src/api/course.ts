@@ -248,3 +248,30 @@ export async function revectorize(documentId: number): Promise<void> {
 export async function deleteDocument(id: number): Promise<void> {
   await request(`/documents/${id}`, { method: 'DELETE' })
 }
+
+// ---------------- 文件预览 ----------------
+
+export interface PreviewPage {
+  pageNo: number
+  text: string
+  truncated: boolean
+}
+
+export interface DocumentPreview {
+  documentId: number
+  name: string
+  ext: string
+  pageCount: number
+  chunkCount: number
+  pages: PreviewPage[]
+}
+
+/**
+ * 按页取解析后的原文（知识库文件预览）。
+ *
+ * 后端从 chunks 按 pageNo 聚合，与问答引用同一套页码；
+ * 权限口径与资料列表一致（课程成员 / 上传者 / 公开 / 管理员）。
+ */
+export async function previewDocument(id: number): Promise<DocumentPreview> {
+  return request<DocumentPreview>(`/documents/${id}/preview`)
+}

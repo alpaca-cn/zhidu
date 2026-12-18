@@ -2,35 +2,34 @@
  * 知渡 · 设计系统
  * ============================================================
  *
- * 一套「墨青」主题：深墨绿侧栏 + 暖白纸面 + 青绿强调。
+ * 白色为主 + 青绿强调 + 液态玻璃侧栏。
  *
- * 为什么不是纯灰白：
- *   原来看起来「素」不是因为没有装饰，而是**没有层次**——
- *   全站 4 个灰度变量（fg/muted/border/bg），页面底、卡片底、按钮底
- *   全是同一个白，靠 1px 细边框分隔。屏幕上所有东西都一样重，
- *   眼睛找不到落点。
+ * 层次怎么分：
+ *   1. 纸面（近白冷调底 #f6f9f9）——「这是页面」
+ *   2. 玻璃（半透明白 + 背景模糊）——「我在哪」（侧栏 / 品牌面）
+ *   3. 卡片（纯白 + 轻阴影 + 细边）——「看什么 / 哪一块」
  *
- * 现在分三层：
- *   1. 侧栏（墨青，压暗）——「我在哪」
- *   2. 纸面（暖白）——「看什么」
- *   3. 卡片（纯白 + 轻阴影）——「哪一块」
+ * 为什么底色不直接用 #fff：
+ *   全白页面 + 白卡片会糊成一片，只剩 1px 线在撑结构；
+ *   留一点点冷调灰白，白卡片才"浮"得起来，玻璃也才有东西可透。
+ *   整体观感仍是干净的白色系——没有深色大块压屏。
  *
- * 颜色策略是 Restrained：中性色偏青、一个主强调色（青绿），
- * 琥珀只用于「待办 / 提示」这类少量语义。
+ * 液态玻璃（liquid glass）三件套都收在这里当 token：
+ *   - 半透明渐变底（--glass-bg）
+ *   - backdrop-filter 模糊 + 提饱和（组件里声明）
+ *   - 内侧顶部高光 + 外侧柔影（--glass-shadow / --glass-edge）
  *
- * 单主题：这是每天在教室、宿舍明亮环境里用的教学工具，
- * 不做暗色切换——原代码里 dark 覆盖只有 6 处且不完整，
- * 切过去反而会露出没覆盖到的浅色块。
+ * 单主题：这是明亮教室/宿舍里用的教学工具，不做暗色切换。
  * ============================================================ */
 
 :root {
-  /* ---------- 墨青：侧栏与深色面 ---------- */
-  --ink-950: #0a211f;
-  --ink-900: #0e2a27;
-  --ink-850: #123430;
-  --ink-800: #163d38;
-  --ink-700: #1d4c45;
-  --ink-600: #286257;
+  /* ---------- 墨色：只作文字与极少量深色锚点 ---------- */
+  --ink-950: #0c1f1c;
+  --ink-900: #122a26;
+  --ink-850: #17332e;
+  --ink-800: #1c3d37;
+  --ink-700: #235048;
+  --ink-600: #2c6258;
   --ink-500: #3a7d70;
 
   /* ---------- 青绿：主强调色 ---------- */
@@ -39,7 +38,7 @@
   --accent-500: #16968a;
   --accent-400: #3cc4b1;
   --accent-200: #a9e5da;
-  --accent-100: #dff3ef;
+  --accent-100: #d8f2ee;
   --accent-50: #eef9f7;
 
   /* ---------- 琥珀：少量语义（待办 / 提醒） ---------- */
@@ -48,17 +47,18 @@
   --amber-100: #fbefdc;
 
   /* ---------- 纸面与线条 ---------- */
-  --paper: #f4f6f4;          /* 页面底：暖白，比纯白柔和 */
-  --surface: #ffffff;        /* 卡片 / 控件底 */
-  --surface-2: #eff3f0;      /* 次级面：表头、悬浮 */
-  --surface-3: #e6ece8;
-  --line: #e2e8e3;           /* 常规边线 */
-  --line-strong: #cbd6ce;    /* 强调边线 */
+  --paper: #f6f9f9;            /* 页面底：近白冷调 */
+  --paper-2: #eef4f4;          /* 次级底：分区 / 侧栏内衬 */
+  --surface: #ffffff;          /* 卡片 / 控件底 */
+  --surface-2: #f2f6f7;        /* 次级面：表头、悬浮 */
+  --surface-3: #e7eef0;
+  --line: #e5ecee;             /* 常规边线 */
+  --line-strong: #cfdbdf;      /* 强调边线 */
 
   /* ---------- 文字 ---------- */
-  --text: #14211e;           /* 主文字：近黑墨绿 */
-  --text-2: #4a5c57;         /* 次要文字 */
-  --text-3: #76877f;         /* 三级 / 占位 */
+  --text: #10201d;             /* 主文字：近黑墨绿 */
+  --text-2: #4c5f5b;           /* 次要文字 */
+  --text-3: #7b8d89;           /* 三级 / 占位 */
 
   /* ---------- 语义色 ---------- */
   --ok: #1b7346;
@@ -69,6 +69,24 @@
   --danger-bg: #fbeae7;
   --info: #1f5fa8;
   --info-bg: #e7f0fb;
+
+  /* ---------- 液态玻璃 ---------- */
+  --glass-bg: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.54) 38%,
+    rgba(232, 246, 244, 0.58) 72%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  --glass-bg-soft: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(246, 252, 251, 0.72) 100%
+  );
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 20px 50px rgba(12, 56, 52, 0.12), 0 2px 10px rgba(12, 56, 52, 0.06);
+  --glass-shadow-sm: 0 8px 24px rgba(12, 56, 52, 0.08), 0 1px 4px rgba(12, 56, 52, 0.05);
 
   /* ---------- 字体 ---------- */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
@@ -82,10 +100,10 @@
   --r-lg: 12px;
   --r-xl: 16px;
 
-  /* 阴影带一点主色倾向（不是纯黑透明），在暖白纸上更干净 */
-  --shadow-1: 0 1px 2px rgba(16, 42, 39, 0.05), 0 1px 1px rgba(16, 42, 39, 0.03);
-  --shadow-2: 0 2px 6px rgba(16, 42, 39, 0.06), 0 6px 16px rgba(16, 42, 39, 0.05);
-  --shadow-3: 0 10px 30px rgba(16, 42, 39, 0.10), 0 2px 8px rgba(16, 42, 39, 0.06);
+  /* 阴影带一点青绿倾向（不是纯黑透明），在白纸上更干净 */
+  --shadow-1: 0 1px 2px rgba(12, 56, 52, 0.05), 0 1px 1px rgba(12, 56, 52, 0.03);
+  --shadow-2: 0 2px 6px rgba(12, 56, 52, 0.06), 0 8px 20px rgba(12, 56, 52, 0.06);
+  --shadow-3: 0 12px 34px rgba(12, 56, 52, 0.12), 0 2px 8px rgba(12, 56, 52, 0.06);
 
   /* ---------- 兼容旧变量（页面里还在用） ---------- */
   --fg: var(--text);
@@ -109,7 +127,12 @@ body {
 }
 
 body {
-  background: var(--paper);
+  /* 近白底 + 两团极淡的青/蓝光晕：给玻璃一点可透视的色温，不是纯灰 */
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(900px 520px at 8% -10%, rgba(60, 196, 177, 0.09), transparent 62%),
+    radial-gradient(760px 480px at 100% 0%, rgba(120, 178, 255, 0.08), transparent 60%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -125,7 +148,7 @@ body {
 
 /* 选中文本：用主色的淡底，比浏览器默认蓝更贴主题 */
 ::selection {
-  background: color-mix(in srgb, var(--accent-500) 24%, transparent);
+  background: color-mix(in srgb, var(--accent-500) 22%, transparent);
   color: var(--text);
 }
 
@@ -139,7 +162,7 @@ body {
 /* 滚动条：细、贴主题色，不抢视线 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text-3) 55%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--text-3) 50%, transparent) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -152,14 +175,14 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-3) 45%, transparent);
+  background: color-mix(in srgb, var(--text-3) 42%, transparent);
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--text-3) 70%, transparent);
+  background: color-mix(in srgb, var(--text-3) 68%, transparent);
   background-clip: padding-box;
 }
 
@@ -178,7 +201,6 @@ body {
  * 页面通用：标题 / 说明
  * ============================================================ */
 
-/* 每页的 h1 + 说明。页面里还有各自的 .head 布局，这里只管字。 */
 h1 {
   font-weight: 700;
   letter-spacing: -0.015em;

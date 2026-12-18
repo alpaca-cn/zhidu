@@ -28,6 +28,7 @@ import {
   listMembers,
   addMember,
   parentPathOf,
+  previewDocument,
   revectorize,
   selfIdOf,
   updateFolder,
@@ -36,6 +37,7 @@ import {
   type CourseDetail,
   type CourseMember,
   type DocumentItem,
+  type DocumentPreview,
   type FolderNode,
 } from '@/api/course'
 import { cachedUser, type SessionUser } from '@/api/auth'
@@ -82,6 +84,47 @@ const uploadStep = ref('')
 const uploadError = ref('')
 const lastUpload = ref<{ name: string; pageCount: number; chunkCount: number; elapsedMs: number } | null>(null)
 const dragging = ref(false)
+
+// ---------------- 文件预览 ----------------
+const previewOpen = ref(false)
+const previewDoc = ref<DocumentItem | null>(null)
+const previewData = ref<DocumentPreview | null>(null)
+const previewLoading = ref(false)
+const previewError = ref('')
+/** 请求序号：快速连点两份资料时，只认最后一次的结果 */
+let previewSeq = 0
+
+async function openPreview(doc: DocumentItem): Promise<void> {
+  previewOpen.value = true
+  previewDoc.value = doc
+  previewData.value = null
+  previewError.value = ''
+  previewLoading.value = true
+  const seq = ++previewSeq
+  try {
+    const data = await previewDocument(doc.id)
+    if (seq !== previewSeq) return
+    previewData.value = data
+  } catch (e) {
+    if (seq !== previewSeq) return
+    previewError.value = errorText(e)
+  } finally {
+    if (seq === previewSeq) previewLoading.value = false
+  }
+}
+
+function closePreview(): void {
+  previewSeq += 1
+  previewOpen.value = false
+  previewDoc.value = null
+  previewData.value = null
+  previewError.value = ''
+  previewLoading.value = false
+}
+
+function onPreviewKey(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && previewOpen.value) closePreview()
+}
 
 // ---------------- 新建文件夹 ----------------
 const showFolderForm = ref(false)
@@ -627,6 +670,7 @@ watch(courseId, async (id) => {
 })
 
 onMounted(async () => {
+  window.addEventListener('keydown', onPreviewKey)
   try {
     await loadCourses()
     if (courseId.value) await loadCourseData()
@@ -635,7 +679,10 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(stopPoll)
+onBeforeUnmount(() => {
+  stopPoll()
+  window.removeEventListener('keydown', onPreviewKey)
+})
 </script>
 
 <template>
@@ -935,6 +982,19 @@ onBeforeUnmount(stopPoll)
                     }}
                   </span>
                   <button
+                    v-if="d.status === 'COMPLETED'"
+                    type="button"
+                    class="preview-btn"
+                    :title="`预览《${d.name}》原文`"
+                    @click="openPreview(d)"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+                      <circle cx="12" cy="12" r="2.8" />
+                    </svg>
+                    预览
+                  </button>
+                  <button
                     v-if="d.vectorStatus === 'FAILED'"
                     type="button"
                     class="link small"
@@ -953,6 +1013,68 @@ onBeforeUnmount(stopPoll)
         </div>
       </template>
     </main>
+
+    <!-- 预览弹窗：Teleport 到 body，避免受页面滚动容器/层叠上下文影响 -->
+    <Teleport to="body">
+      <div
+        v-if="previewOpen"
+        class="preview-mask"
+        role="presentation"
+        @click.self="closePreview"
+      >
+        <section
+          class="preview-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-title"
+        >
+          <header class="preview-head">
+            <span class="ext preview-ext" :class="(previewDoc?.ext || previewData?.ext || '')">
+              {{ previewDoc?.ext || previewData?.ext || '?' }}
+            </span>
+            <div class="preview-title-wrap">
+              <h2 id="preview-title">{{ previewDoc?.name || previewData?.name }}</h2>
+              <p class="preview-meta">
+                <template v-if="previewData">
+                  {{ previewData.pageCount }} 页 · {{ previewData.chunkCount }} 个原文切片
+                </template>
+                <template v-else-if="previewLoading">正在读取原文…</template>
+              </p>
+            </div>
+            <button type="button" class="preview-close" aria-label="关闭预览" title="关闭（Esc）" @click="closePreview">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </header>
+
+          <div class="preview-body">
+            <p v-if="previewLoading" class="preview-state">
+              <span class="spinner" aria-hidden="true" />
+              正在加载原文…
+            </p>
+            <p v-else-if="previewError" class="msg error preview-state" role="alert">{{ previewError }}</p>
+            <p v-else-if="previewData && !previewData.pages.length" class="preview-state">
+              这份资料还没有可预览的解析文本（可能在解析中或解析失败）。
+            </p>
+            <template v-else-if="previewData">
+              <article v-for="p in previewData.pages" :key="p.pageNo" class="preview-page">
+                <header class="preview-page-head">
+                  <span class="page-no">第 {{ p.pageNo }} 页</span>
+                  <span v-if="p.truncated" class="page-trunc">本页较长，仅展示前段</span>
+                </header>
+                <pre class="page-text">{{ p.text }}</pre>
+              </article>
+            </template>
+          </div>
+
+          <footer class="preview-foot">
+            预览取自解析后的原文切片，页码与问答引用一致
+            <button type="button" class="btn tiny" @click="closePreview">关闭</button>
+          </footer>
+        </section>
+      </div>
+    </Teleport>
   </AppShell>
 </template>
 
@@ -1765,6 +1887,193 @@ onBeforeUnmount(stopPoll)
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-2);
+}
+
+/* ---------- 预览按钮 ---------- */
+.preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 550;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.14s, border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+
+.preview-btn:hover {
+  color: var(--accent-700);
+  border-color: color-mix(in srgb, var(--accent-400) 60%, var(--line));
+  background: var(--accent-50);
+  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.1);
+}
+
+/* ---------- 预览弹窗 ---------- */
+.preview-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(10, 32, 30, 0.3);
+  -webkit-backdrop-filter: blur(7px) saturate(1.1);
+  backdrop-filter: blur(7px) saturate(1.1);
+}
+
+.preview-dialog {
+  width: min(820px, 100%);
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(8, 40, 36, 0.28), 0 2px 10px rgba(8, 40, 36, 0.08);
+  overflow: hidden;
+}
+
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #ffffff, #f8fbfb);
+}
+
+.preview-ext {
+  flex-shrink: 0;
+}
+
+.preview-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-title-wrap h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-close {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.preview-close:hover {
+  background: var(--danger-bg);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  color: var(--danger);
+}
+
+.preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preview-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 26px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.preview-page {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+.preview-page-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #fdffff, #f6fbfa);
+}
+
+.page-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-50);
+  border: 1px solid var(--accent-100);
+  color: var(--accent-700);
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-trunc {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.page-text {
+  margin: 0;
+  padding: 12px 14px 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--text);
+}
+
+.preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 
 .sr-only {

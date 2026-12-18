@@ -5,7 +5,9 @@ import java.io.InputStream;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +23,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.zhidu.common.ApiResponse;
 import com.zhidu.common.ApiResponse.ErrorCode;
+import com.zhidu.entity.ChunkEntity;
 import com.zhidu.entity.DocumentEntity;
+import com.zhidu.repository.ChunkRepository;
 import com.zhidu.repository.DocumentRepository;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.course.AuthzService;
@@ -38,6 +42,7 @@ import com.zhidu.service.task.VectorizeJob;
  * GET    /api/v1/documents/{id}         查文档状态
  * GET    /api/v1/courses/{id}/documents 课程内文档列表
  * POST   /api/v1/documents/{id}/vectorization  触发向量化
+ * GET    /api/v1/documents/{id}/preview 按页取解析后的原文（知识库文件预览）
  * DELETE /api/v1/documents/{id}         删除
  * </pre>
  *
@@ -52,17 +57,23 @@ public class DocumentController {
 
     private final DocumentIngestService ingestService;
     private final DocumentRepository documentRepository;
+    private final ChunkRepository chunkRepository;
     private final ParseService parseService;
     private final VectorizeJob vectorizeJob;
     private final AuthzService authzService;
 
+    /** 单页预览文本上限：防止极端文档（整本扫描成一大页）一次吐出几 MB。 */
+    private static final int MAX_PREVIEW_CHARS_PER_PAGE = 8000;
+
     public DocumentController(DocumentIngestService ingestService,
                               DocumentRepository documentRepository,
+                              ChunkRepository chunkRepository,
                               ParseService parseService,
                               VectorizeJob vectorizeJob,
                               AuthzService authzService) {
         this.ingestService = ingestService;
         this.documentRepository = documentRepository;
+        this.chunkRepository = chunkRepository;
         this.parseService = parseService;
         this.vectorizeJob = vectorizeJob;
         this.authzService = authzService;
@@ -182,6 +193,74 @@ public class DocumentController {
 
         List<Map<String, Object>> items = list.stream().map(this::toView).toList();
         return ApiResponse.ok(Map.of("courseId", courseId, "items", items, "total", items.size()));
+    }
+
+    /**
+     * 知识库文件预览：按页返回解析后的原文。
+     *
+     * <p><b>为什么预览用 chunks 而不是原文件</b>：上传链路只落解析后的切片，
+     * 没有持久化原始二进制（MinIO 在 D1 就没用上），且 pptx/docx 浏览器
+     * 也渲染不了。chunks 里本来就带 pageNo 与原文，按页聚合即可，
+     * 三种格式统一、不额外占存储，也天然复用了检索的权限口径。
+     *
+     * <p>权限与列表一致：ADMIN / 上传者本人 / PUBLIC / 课程成员可看，
+     * 其余 403。切片为空（解析中或失败）时返回空 pages，由前端给出提示。
+     */
+    @GetMapping("/api/v1/documents/{id}/preview")
+    public ApiResponse<Map<String, Object>> preview(@PathVariable Long id) {
+        DocumentEntity doc = documentRepository.findById(id).orElse(null);
+        if (doc == null) {
+            return ApiResponse.fail(ErrorCode.NOT_FOUND, "文档不存在: " + id);
+        }
+
+        CurrentUser.Principal me = CurrentUser.require();
+        boolean allowed = me.isAdmin()
+                || (doc.getOwnerId() != null && doc.getOwnerId().equals(me.userId()))
+                || doc.getScope() == DocumentEntity.Scope.PUBLIC
+                || (doc.getCourseId() != null
+                    && authzService.isCourseMember(doc.getCourseId(), me.userId()));
+        if (!allowed) {
+            throw new CurrentUser.ForbiddenException("不是该课程成员，无权预览这份资料");
+        }
+
+        List<ChunkEntity> chunks =
+                chunkRepository.findByDocumentIdOrderByPageNoAscChunkIndexAsc(id);
+
+        // 按 pageNo 聚合，保持首次出现的页序（chunks 已按页、页内序号排好）
+        LinkedHashMap<Integer, StringBuilder> byPage = new LinkedHashMap<>();
+        for (ChunkEntity c : chunks) {
+            int pageNo = c.getPageNo() == null ? 1 : c.getPageNo();
+            StringBuilder sb = byPage.computeIfAbsent(pageNo, k -> new StringBuilder());
+            if (sb.length() > 0) {
+                sb.append("\n");
+            }
+            if (c.getText() != null) {
+                sb.append(c.getText());
+            }
+        }
+
+        List<Map<String, Object>> pages = new ArrayList<>(byPage.size());
+        for (var e : byPage.entrySet()) {
+            String text = e.getValue().toString();
+            boolean truncated = text.length() > MAX_PREVIEW_CHARS_PER_PAGE;
+            if (truncated) {
+                text = text.substring(0, MAX_PREVIEW_CHARS_PER_PAGE);
+            }
+            Map<String, Object> page = new LinkedHashMap<>();
+            page.put("pageNo", e.getKey());
+            page.put("text", text);
+            page.put("truncated", truncated);
+            pages.add(page);
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("documentId", doc.getId());
+        out.put("name", doc.getName());
+        out.put("ext", doc.getExt() == null ? "" : doc.getExt());
+        out.put("pageCount", pages.size());
+        out.put("chunkCount", chunks.size());
+        out.put("pages", pages);
+        return ApiResponse.ok(out);
     }
 
     /**

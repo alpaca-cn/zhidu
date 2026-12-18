@@ -15,7 +15,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login, register } from '@/api/auth'
+import { fetchCaptcha, login, register } from '@/api/auth'
 import { errorText } from '@/api/http'
 
 const route = useRoute()
@@ -30,6 +30,37 @@ const realName = ref('')
 const confirmPassword = ref('')
 const role = ref<'STUDENT' | 'TEACHER'>('STUDENT')
 
+// ---------------- 图形验证码 ----------------
+const captchaId = ref('')
+const captchaImage = ref('')
+const captchaCode = ref('')
+const captchaLoading = ref(false)
+const captchaError = ref('')
+
+/**
+ * 领取/刷新验证码。
+ *
+ * 切 Tab、点图片、提交失败都会调它。失败时给一行小字提示并提供"重试"，
+ * 不把整个表单锁死——至少用户能看到是验证码服务的问题，不是自己输错了。
+ */
+async function loadCaptcha(): Promise<void> {
+  if (captchaLoading.value) return
+  captchaLoading.value = true
+  captchaError.value = ''
+  captchaCode.value = ''
+  try {
+    const c = await fetchCaptcha()
+    captchaId.value = c.captchaId
+    captchaImage.value = c.image
+  } catch (e) {
+    captchaId.value = ''
+    captchaImage.value = ''
+    captchaError.value = errorText(e)
+  } finally {
+    captchaLoading.value = false
+  }
+}
+
 const submitting = ref(false)
 const errorMsg = ref('')
 const okMsg = ref('')
@@ -43,6 +74,7 @@ function switchTab(next: Tab): void {
   tab.value = next
   errorMsg.value = ''
   okMsg.value = ''
+  if (!captchaId.value) void loadCaptcha()
 }
 
 /** 前端只做最粗的校验，其余交给服务端（服务端文案更准确）。 */
@@ -57,6 +89,8 @@ function localError(): string {
     if (!realName.value.trim()) return '请填写真实姓名'
     if (p !== confirmPassword.value) return '两次输入的密码不一致'
   }
+  if (!captchaId.value) return '验证码未加载，请点击图片重试'
+  if (!captchaCode.value.trim()) return '请填写图形验证码'
   return ''
 }
 
@@ -79,14 +113,17 @@ async function submit(): Promise<void> {
         role: role.value,
       })
       // 注册成功直接登录，少一次操作
-      await login(username.value.trim(), password.value)
+      await login(username.value.trim(), password.value, captchaId.value, captchaCode.value.trim())
     } else {
-      await login(username.value.trim(), password.value)
+      await login(username.value.trim(), password.value, captchaId.value, captchaCode.value.trim())
     }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/kb'
     await router.replace(redirect)
   } catch (e) {
     errorMsg.value = errorText(e)
+    // 无论失败原因是什么，这张验证码都已作废（服务端一次性消费）——
+    // 不刷新的话用户第二次提交必然报"验证码已失效"，看起来像永远登不上
+    void loadCaptcha()
   } finally {
     submitting.value = false
   }
@@ -97,7 +134,9 @@ onMounted(() => {
   if (localStorage.getItem('zhidu_token')) {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/kb'
     router.replace(redirect)
+    return
   }
+  void loadCaptcha()
 })
 
 /** 演示账号一键填充：只在登录 Tab 用。 */
@@ -244,6 +283,42 @@ function fill(name: string): void {
           </div>
         </fieldset>
 
+        <div class="field">
+          <label class="label" for="captchaCode">图形验证码</label>
+          <div class="captcha-row">
+            <input
+              id="captchaCode"
+              v-model="captchaCode"
+              type="text"
+              name="captchaCode"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="4"
+              placeholder="输入右侧 4 位数字"
+              :disabled="submitting"
+            />
+            <button
+              type="button"
+              class="captcha-btn"
+              :class="{ loading: captchaLoading }"
+              :aria-label="captchaLoading ? '正在加载验证码' : '点击刷新验证码'"
+              title="点击刷新验证码"
+              :disabled="submitting || captchaLoading"
+              @click="loadCaptcha"
+            >
+              <img v-if="captchaImage" :src="captchaImage" alt="图形验证码，点击刷新" />
+              <span v-else class="captcha-placeholder">
+                {{ captchaLoading ? '加载中…' : '点击加载' }}
+              </span>
+            </button>
+          </div>
+          <p v-if="captchaError" class="captcha-hint error">
+            {{ captchaError }}
+            <button type="button" class="link-btn" @click="loadCaptcha">重试</button>
+          </p>
+          <p v-else class="captcha-hint">看不清？点图片换一张</p>
+        </div>
+
         <p v-if="errorMsg" class="msg error" role="alert">{{ errorMsg }}</p>
         <p v-if="okMsg" class="msg ok">{{ okMsg }}</p>
 
@@ -268,35 +343,41 @@ function fill(name: string): void {
 .auth-page {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  background: var(--paper);
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 20px;
+  align-items: stretch;
 }
 
-/* ============ 左侧品牌面 ============ */
+/* ============ 左侧品牌面：白底玻璃卡 ============ */
 .pitch {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 32px;
-  padding: 44px 52px;
-  background: var(--ink-900);
-  color: #dbe9e6;
+  padding: 40px 46px;
+  border-radius: 28px;
+  border: 1px solid var(--glass-edge);
+  background:
+    linear-gradient(140deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 250, 247, 0.9) 46%, rgba(238, 246, 254, 0.92) 100%);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--text);
   overflow: hidden;
 }
 
-/* 右上角一团很淡的青光：让深色面有一点空间纵深，不是死板一块 */
+/* 右上角一团很淡的青光 + 左下一点蓝，给白面一点色温 */
 .pitch::before {
   content: '';
   position: absolute;
-  top: -18%;
+  top: -22%;
   right: -12%;
   width: 520px;
   height: 520px;
   background: radial-gradient(
     circle at center,
-    color-mix(in srgb, var(--accent-400) 26%, transparent) 0%,
-    transparent 62%
+    rgba(60, 196, 177, 0.28) 0%,
+    rgba(60, 196, 177, 0) 64%
   );
   pointer-events: none;
 }
@@ -309,8 +390,8 @@ function fill(name: string): void {
   height: 160px;
   background: repeating-linear-gradient(
     to right,
-    rgba(255, 255, 255, 0.045) 0 1px,
-    transparent 1px 14px
+    rgba(15, 122, 107, 0.07) 0 1px,
+    transparent 1px 15px
   );
   pointer-events: none;
 }
@@ -332,14 +413,14 @@ function fill(name: string): void {
   flex: 0 0 42px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: var(--accent-400);
-  color: var(--ink-950);
+  border-radius: 13px;
+  background: linear-gradient(140deg, #2fb3a3, #0f7a6b 72%);
+  color: #fff;
   font-family: var(--font-serif);
   font-size: 23px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 3px 14px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 7px 18px rgba(15, 122, 107, 0.26);
 }
 
 .pitch-brand {
@@ -353,14 +434,14 @@ function fill(name: string): void {
   font-size: 21px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #f3fbf9;
+  color: var(--text);
   line-height: 1.2;
 }
 
 .pitch-sub {
   font-size: 11px;
   letter-spacing: 0.18em;
-  color: #7f9c96;
+  color: var(--text-3);
 }
 
 .pitch-mid {
@@ -371,7 +452,8 @@ function fill(name: string): void {
   margin: 0 0 16px;
   font-size: 11.5px;
   letter-spacing: 0.2em;
-  color: var(--accent-400);
+  color: var(--accent-700);
+  font-weight: 600;
 }
 
 .pitch-title {
@@ -381,7 +463,7 @@ function fill(name: string): void {
   font-weight: 700;
   line-height: 1.32;
   letter-spacing: 0.01em;
-  color: #f5fcfa;
+  color: var(--ink-950);
 }
 
 .pitch-list {
@@ -399,7 +481,7 @@ function fill(name: string): void {
   align-items: flex-start;
   font-size: 13.5px;
   line-height: 1.65;
-  color: #a9c0bb;
+  color: var(--text-2);
 }
 
 .pitch-list .num {
@@ -407,14 +489,14 @@ function fill(name: string): void {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.06em;
-  color: var(--accent-400);
+  color: var(--accent-600);
   padding-top: 3px;
 }
 
 .pitch-list strong {
   display: block;
-  color: #eaf6f4;
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 650;
   font-size: 14px;
   margin-bottom: 1px;
 }
@@ -423,15 +505,20 @@ function fill(name: string): void {
   margin: 0;
   font-size: 11.5px;
   letter-spacing: 0.04em;
-  color: #6d8a84;
+  color: var(--text-3);
 }
 
 /* ============ 右侧表单 ============ */
 .auth-panel {
   display: grid;
   place-items: center;
-  padding: 40px 32px;
-  background: var(--paper);
+  padding: 32px;
+  border-radius: 28px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow: var(--glass-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 .auth-card {
@@ -440,7 +527,7 @@ function fill(name: string): void {
 }
 
 .brand {
-  margin-bottom: 26px;
+  margin-bottom: 24px;
 }
 
 .brand-eyebrow {
@@ -470,7 +557,7 @@ function fill(name: string): void {
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--surface-2);
   margin-bottom: 20px;
 }
@@ -479,7 +566,7 @@ function fill(name: string): void {
   flex: 1;
   padding: 9px 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-2);
   font-size: 14px;
@@ -491,14 +578,14 @@ function fill(name: string): void {
 
 .tabs button.active {
   background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-1);
+  color: var(--accent-700);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 15px;
 }
 
 .field {
@@ -519,7 +606,7 @@ input[type='password'] {
   width: 100%;
   padding: 11px 13px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--surface);
   color: var(--text);
   font-size: 14px;
@@ -535,6 +622,84 @@ input:focus {
 
 input::placeholder {
   color: var(--text-3);
+}
+
+/* ---------- 图形验证码 ---------- */
+.captcha-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.captcha-row input {
+  flex: 1;
+  min-width: 0;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+}
+
+.captcha-btn {
+  flex: 0 0 132px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.14s, box-shadow 0.14s, transform 0.14s;
+}
+
+.captcha-btn:hover:not(:disabled) {
+  border-color: var(--accent-500);
+  box-shadow: 0 4px 12px rgba(15, 122, 107, 0.14);
+}
+
+.captcha-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.captcha-btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.captcha-btn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.captcha-placeholder {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.captcha-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.captcha-hint.error {
+  color: var(--danger);
+}
+
+.link-btn {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-700);
+  font-size: inherit;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .roles {
@@ -560,15 +725,16 @@ input::placeholder {
   gap: 8px;
   padding: 11px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .role:has(input:checked) {
-  border-color: var(--accent-500);
+  border-color: color-mix(in srgb, var(--accent-500) 55%, transparent);
   background: var(--accent-50);
+  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.08);
 }
 
 .role input {
@@ -596,7 +762,7 @@ input::placeholder {
 .msg {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -617,29 +783,30 @@ input::placeholder {
   margin-top: 4px;
   padding: 12px 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--accent-600);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #128475, #16968a 60%, #22a898);
   color: #fff;
   font-size: 14.5px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(11, 95, 85, 0.28);
-  transition: background 0.15s, box-shadow 0.15s;
+  box-shadow: 0 8px 20px rgba(15, 122, 107, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: box-shadow 0.15s, transform 0.15s, filter 0.15s;
 }
 
 .submit:hover:not(:disabled) {
-  background: var(--accent-700);
-  box-shadow: 0 3px 12px rgba(11, 95, 85, 0.34);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(15, 122, 107, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
 .submit:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: default;
+  transform: none;
 }
 
 .demo-hint {
-  margin-top: 26px;
+  margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
   font-size: 12.5px;
@@ -664,29 +831,33 @@ input::placeholder {
   margin: 0 6px 6px 0;
   padding: 6px 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
 
 .fill:hover {
   border-color: var(--accent-500);
   background: var(--accent-50);
+  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.08);
 }
 
 /* 窄屏：品牌面收成一条，表单占满 */
 @media (max-width: 860px) {
   .auth-page {
     grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px;
   }
 
   .pitch {
     padding: 22px 22px 20px;
     gap: 16px;
+    border-radius: 22px;
   }
 
   .pitch-mid {
@@ -713,7 +884,8 @@ input::placeholder {
 
   .auth-panel {
     place-items: start center;
-    padding: 26px 20px 40px;
+    padding: 24px 18px 32px;
+    border-radius: 22px;
   }
 }
 

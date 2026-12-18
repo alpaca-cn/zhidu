@@ -105,34 +105,40 @@ onMounted(async () => {
 <style scoped>
 .landing {
   min-height: 100vh;
-  background: var(--paper);
+  background: transparent;
 }
 
-/* ============ Hero（墨青） ============ */
+/* ============ Hero：白底玻璃主视觉 ============ */
 .hero {
   position: relative;
   overflow: hidden;
-  padding: 34px 56px 46px;
-  background: var(--ink-900);
-  color: #dbe9e6;
+  max-width: 1160px;
+  margin: 20px auto 0;
+  padding: 26px 44px 34px;
+  border-radius: 28px;
+  border: 1px solid var(--glass-edge);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 250, 248, 0.9) 46%, rgba(238, 246, 254, 0.92) 100%);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--text);
 }
 
 .hero-glow {
   position: absolute;
-  top: -30%;
-  right: -8%;
+  top: -38%;
+  right: -6%;
   width: 640px;
   height: 640px;
   z-index: 0;
   background: radial-gradient(
     circle at center,
-    color-mix(in srgb, var(--accent-400) 28%, transparent) 0%,
-    transparent 62%
+    rgba(60, 196, 177, 0.26) 0%,
+    rgba(60, 196, 177, 0) 64%
   );
   pointer-events: none;
 }
 
-/* 底部细纹，收一下边缘 */
+/* 底部一条细网纹，收一下边缘 */
 .hero::after {
   content: '';
   position: absolute;
@@ -140,8 +146,8 @@ onMounted(async () => {
   height: 120px;
   background: repeating-linear-gradient(
     to right,
-    rgba(255, 255, 255, 0.04) 0 1px,
-    transparent 1px 14px
+    rgba(15, 122, 107, 0.06) 0 1px,
+    transparent 1px 16px
   );
   pointer-events: none;
 }
@@ -165,14 +171,14 @@ onMounted(async () => {
   flex: 0 0 40px;
   display: grid;
   place-items: center;
-  border-radius: 11px;
-  background: var(--accent-400);
-  color: var(--ink-950);
+  border-radius: 12px;
+  background: linear-gradient(140deg, #2fb3a3, #0f7a6b 72%);
+  color: #fff;
   font-family: var(--font-serif);
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 3px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(15, 122, 107, 0.26);
 }
 
 .hero-brand {
@@ -186,42 +192,47 @@ onMounted(async () => {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #f3fbf9;
+  color: var(--text);
   line-height: 1.2;
 }
 
 .hero-sub {
   font-size: 10.5px;
   letter-spacing: 0.18em;
-  color: #7f9c96;
+  color: var(--text-3);
 }
 
 .hero-cta {
   margin-left: auto;
-  padding: 8px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  color: #dbe9e6;
+  padding: 8px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--accent-700);
   font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
-  transition: background 0.15s, border-color 0.15s;
+  box-shadow: 0 2px 10px rgba(12, 56, 52, 0.07);
+  transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .hero-cta:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.36);
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(12, 56, 52, 0.12);
+  transform: translateY(-1px);
 }
 
 .hero-body {
   max-width: 760px;
-  padding: 62px 0 54px;
+  padding: 54px 0 46px;
 }
 
 .hero-kicker {
   margin: 0 0 18px;
   font-size: 11.5px;
   letter-spacing: 0.2em;
-  color: var(--accent-400);
+  color: var(--accent-700);
+  font-weight: 600;
 }
 
 .hero h1 {
@@ -231,16 +242,16 @@ onMounted(async () => {
   font-weight: 700;
   line-height: 1.28;
   letter-spacing: 0.01em;
-  color: #f6fcfa;
+  color: var(--ink-950);
 }
 
 .hero h1 em {
   font-style: normal;
-  color: var(--accent-400);
+  color: var(--accent-600);
   /* 用一道下划线标注，像批注 */
   background-image: linear-gradient(
     transparent 66%,
-    color-mix(in srgb, var(--accent-400) 32%, transparent) 66%
+    color-mix(in srgb, var(--accent-400) 38%, transparent) 66%
   );
   background-repeat: no-repeat;
   background-size: 100% 100%;
@@ -252,7 +263,7 @@ onMounted(async () => {
   max-width: 54ch;
   font-size: 15px;
   line-height: 1.8;
-  color: #a9c0bb;
+  color: var(--text-2);
 }
 
 .hero-actions {
@@ -263,7 +274,7 @@ onMounted(async () => {
 
 .btn {
   padding: 10px 20px;
-  border-radius: 9px;
+  border-radius: 11px;
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
@@ -271,48 +282,54 @@ onMounted(async () => {
 }
 
 .btn.primary {
-  background: var(--accent-400);
-  color: var(--ink-950);
-  box-shadow: 0 3px 14px rgba(60, 196, 177, 0.26);
+  background: linear-gradient(135deg, #128475, #16968a 60%, #22a898);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(15, 122, 107, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn.primary:hover {
-  background: #57d2c1;
   transform: translateY(-1px);
-  box-shadow: 0 5px 18px rgba(60, 196, 177, 0.32);
+  box-shadow: 0 12px 26px rgba(15, 122, 107, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn.ghost {
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #dbe9e6;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--text);
 }
 
 .btn.ghost:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: #fff;
+  border-color: var(--accent-400);
+  box-shadow: 0 6px 16px rgba(12, 56, 52, 0.08);
 }
 
-/* 状态条：贴在 hero 底部，像一条安静的指示灯 */
+/* 状态条：一枚半透明玻璃胶囊，像安静的指示灯 */
 .status {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 9px;
   flex-wrap: wrap;
-  padding-top: 22px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 9px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 4px 14px rgba(12, 56, 52, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   font-size: 12.5px;
-  color: #9db6b1;
+  color: var(--text-2);
 }
 
 .status-text {
-  color: #cfe2de;
-  font-weight: 550;
+  color: var(--text);
+  font-weight: 600;
 }
 
 .status small {
-  margin-left: 6px;
+  margin-left: 4px;
   font-size: 11.5px;
-  color: #718d87;
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -325,17 +342,17 @@ onMounted(async () => {
 }
 
 .dot.up {
-  background: #3fd08a;
-  box-shadow: 0 0 0 3px rgba(63, 208, 138, 0.18);
+  background: #2fa86a;
+  box-shadow: 0 0 0 3px rgba(47, 168, 106, 0.18);
 }
 
 .dot.down {
-  background: #f0705f;
-  box-shadow: 0 0 0 3px rgba(240, 112, 95, 0.18);
+  background: #e0675a;
+  box-shadow: 0 0 0 3px rgba(224, 103, 90, 0.18);
 }
 
 .dot.checking {
-  background: #e6b450;
+  background: #e0a63e;
   animation: breathe 1.4s ease-in-out infinite;
 }
 
@@ -345,30 +362,31 @@ onMounted(async () => {
   }
 }
 
-/* ============ 三块能力 ============ */
+/* ============ 三块能力：白卡片 ============ */
 .features {
-  max-width: 1040px;
+  max-width: 1160px;
   margin: 0 auto;
-  padding: 52px 40px 8px;
+  padding: 20px 0 8px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+  gap: 14px;
 }
 
 .feature {
   display: flex;
-  gap: 16px;
-  padding: 8px 30px;
-  border-left: 1px solid var(--line);
+  gap: 14px;
+  padding: 22px 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow 0.18s, transform 0.18s, border-color 0.18s;
 }
 
-.feature:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.feature:last-child {
-  padding-right: 0;
+.feature:hover {
+  border-color: color-mix(in srgb, var(--accent-400) 45%, var(--line));
+  box-shadow: var(--shadow-2);
+  transform: translateY(-2px);
 }
 
 .feature-index {
@@ -397,9 +415,9 @@ onMounted(async () => {
 
 /* ============ 页脚 ============ */
 .foot {
-  max-width: 1040px;
-  margin: 44px auto 0;
-  padding: 22px 40px 40px;
+  max-width: 1160px;
+  margin: 34px auto 0;
+  padding: 20px 4px 40px;
   border-top: 1px solid var(--line);
   display: flex;
   align-items: baseline;
@@ -422,11 +440,13 @@ onMounted(async () => {
 /* ============ 窄屏 ============ */
 @media (max-width: 900px) {
   .hero {
-    padding: 22px 22px 30px;
+    margin: 12px 12px 0;
+    padding: 20px 20px 26px;
+    border-radius: 22px;
   }
 
   .hero-body {
-    padding: 40px 0 36px;
+    padding: 36px 0 32px;
   }
 
   .hero-tagline {
@@ -435,26 +455,17 @@ onMounted(async () => {
 
   .features {
     grid-template-columns: 1fr;
-    padding: 32px 22px 8px;
-    gap: 0;
+    padding: 14px 12px 8px;
+    gap: 10px;
   }
 
-  .feature,
-  .feature:first-child,
-  .feature:last-child {
-    padding: 20px 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .feature:first-child {
-    border-top: 0;
-    padding-top: 0;
+  .feature {
+    padding: 18px;
   }
 
   .foot {
-    padding: 20px 22px 34px;
-    margin-top: 28px;
+    padding: 20px 16px 34px;
+    margin-top: 24px;
   }
 }
 

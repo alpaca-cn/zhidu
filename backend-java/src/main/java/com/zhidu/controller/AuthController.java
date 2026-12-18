@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.zhidu.common.ApiResponse;
 import com.zhidu.service.auth.AuthService;
+import com.zhidu.service.auth.CaptchaService;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.auth.JwtService;
 
@@ -18,10 +19,15 @@ import com.zhidu.service.auth.JwtService;
  * 账号接口（docs/08 §3.1）。
  *
  * <pre>
+ * GET  /api/v1/auth/captcha                                      -> {captchaId,image,expiresIn}
  * POST /api/v1/auth/register  {username,password,role,realName}  -> {userId}
- * POST /api/v1/auth/login     {username,password}                -> {token,expiresIn,user}
+ * POST /api/v1/auth/login     {username,password,captchaId,captchaCode} -> {token,expiresIn,user}
  * GET  /api/v1/auth/me                                            -> {id,name,role,primaryOrg}
  * </pre>
+ *
+ * <p><b>登录必须带图形验证码</b>（2026-12-18 补）：验证码在 {@code /auth/captcha}
+ * 领取，5 分钟有效、一次性消费，与账号密码一起提交。校验在密码比对<b>之前</b>，
+ * 验证码不过直接 400，不消耗 BCrypt 的计算，也挡掉脚本撞库。
  *
  * <p>路径是名词 + HTTP 方法：注册和登录虽然是动作，但它们在语义上是
  * "创建一个会话"和"创建一个账号"，行业内几乎所有 REST API 都保留
@@ -33,10 +39,28 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtService jwtService;
+    private final CaptchaService captchaService;
 
-    public AuthController(AuthService authService, JwtService jwtService) {
+    public AuthController(AuthService authService, JwtService jwtService,
+                          CaptchaService captchaService) {
         this.authService = authService;
         this.jwtService = jwtService;
+        this.captchaService = captchaService;
+    }
+
+    /**
+     * 领取图形验证码。
+     *
+     * <p>返回 {@code image} 是 PNG 的 data URL，前端直接设给 {@code <img src>}。
+     * 答案只存在服务端内存里，响应中不含明文。
+     */
+    @GetMapping("/captcha")
+    public ApiResponse<Map<String, Object>> captcha() {
+        CaptchaService.Challenge c = captchaService.generate();
+        return ApiResponse.ok(Map.of(
+                "captchaId", c.captchaId(),
+                "image", c.image(),
+                "expiresIn", c.expiresIn()));
     }
 
     /** 注册。密码只进来一次，落库前就变成 BCrypt 哈希。 */
@@ -50,9 +74,15 @@ public class AuthController {
         return ApiResponse.ok(Map.of("userId", userId));
     }
 
-    /** 登录，返回 JWT。 */
+    /**
+     * 登录，返回 JWT。
+     *
+     * <p>先验验证码再验密码：验证码错误抛 {@code IllegalArgumentException}
+     * → 400 INVALID_ARGUMENT（带具体文案），不走到 {@code AuthService}。
+     */
     @PostMapping("/login")
     public ApiResponse<Map<String, Object>> login(@RequestBody Map<String, String> body) {
+        captchaService.verify(body.get("captchaId"), body.get("captchaCode"));
         AuthService.LoginResult r = authService.login(body.get("username"), body.get("password"));
         return ApiResponse.ok(Map.of(
                 "token", r.token(),

@@ -1,16 +1,15 @@
 <script setup lang="ts">
 /**
- * 应用外壳：左侧墨青侧栏 + 右侧内容区。
+ * 应用外壳：左侧「液态玻璃」侧栏 + 右侧白色内容区。
  *
- * 为什么抽成共享组件：
- *   原来四个页面各自复制了一份 `.topbar` 的模板和 40 行 CSS，
- *   改一处要改四处，而且四份已经出现细微不一致。
- *   现在导航只有这一份，页面只管自己的内容。
- *
- * 侧栏：
- *   - 墨青色（`--ink-900`），和暖白纸面形成明确分层
- *   - 可折叠成 74px 图标栏，状态记在 localStorage
- *   - 窄屏（≤900px）自动变成顶部横条，不占满屏宽
+ * 设计要点：
+ *   - 侧栏不是一条实色竖条，而是一块悬浮的玻璃面板：
+ *     半透明白 + backdrop-filter 模糊提饱和 + 内侧顶部高光 + 柔影，
+ *     页面的青/蓝环境光晕与滚动内容会从玻璃后面透出来。
+ *   - 侧栏 position: fixed，内容区用 margin-left 让位——
+ *     页面滚动时内容会从玻璃底下经过，模糊才是"真"的（否则只糊背景色）。
+ *   - 可折叠成 74px 图标栏，状态记在 localStorage。
+ *   - 窄屏（≤900px）自动变成顶部横条，不占满屏宽。
  */
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -57,6 +56,13 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 
 <template>
   <div class="shell" :class="{ collapsed, fill: props.fill }">
+    <!-- 侧栏背后缓慢漂移的光斑：玻璃的"液态"来自背后的东西真的在动 -->
+    <div class="ambient" aria-hidden="true">
+      <span class="blob blob-a" />
+      <span class="blob blob-b" />
+      <span class="blob blob-c" />
+    </div>
+
     <aside class="sidebar">
       <div class="brand">
         <span class="seal" aria-hidden="true">渡</span>
@@ -144,42 +150,126 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 
 <style scoped>
 .shell {
+  position: relative;
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
-  background: var(--paper);
+  background: transparent;
 }
 
-/* ============ 侧栏 ============ */
+/* ============ 环境光斑（在玻璃后面） ============ */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.55;
+  animation: drift 18s ease-in-out infinite alternate;
+}
+
+.blob-a {
+  top: -12%;
+  left: -6%;
+  width: 420px;
+  height: 420px;
+  background: radial-gradient(circle at 40% 40%, rgba(60, 196, 177, 0.55), rgba(60, 196, 177, 0) 68%);
+}
+
+.blob-b {
+  bottom: -18%;
+  left: 4%;
+  width: 460px;
+  height: 460px;
+  background: radial-gradient(circle at 50% 50%, rgba(122, 178, 255, 0.42), rgba(122, 178, 255, 0) 68%);
+  animation-delay: -6s;
+  animation-duration: 22s;
+}
+
+.blob-c {
+  top: 34%;
+  left: 16%;
+  width: 280px;
+  height: 280px;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 214, 150, 0.32), rgba(255, 214, 150, 0) 68%);
+  animation-delay: -11s;
+  animation-duration: 26s;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(-16px, -10px, 0) scale(1);
+  }
+  to {
+    transform: translate3d(22px, 18px, 0) scale(1.12);
+  }
+}
+
+/* ============ 侧栏：悬浮液态玻璃 ============ */
 .sidebar {
-  position: sticky;
-  top: 0;
-  align-self: flex-start;
-  height: 100vh;
-  width: 244px;
-  flex: 0 0 244px;
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  bottom: 14px;
+  z-index: 40;
+  width: 240px;
   display: flex;
   flex-direction: column;
   padding: 18px 14px 14px;
-  background: var(--ink-900);
-  color: #dbe9e6;
-  transition: width 0.18s ease, flex-basis 0.18s ease;
-  z-index: 30;
+  border-radius: 24px;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+  color: var(--text);
+  overflow: hidden;
+  transition: width 0.2s ease, padding 0.2s ease, border-radius 0.2s ease;
 }
 
-/* 侧栏边缘一道很轻的高光，让墨青面不是一块死黑 */
+/* 顶部内侧的一抹高光 + 底部青绿折射：玻璃的厚度感 */
+.sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 30%),
+    linear-gradient(298deg, rgba(60, 196, 177, 0.16) 0%, rgba(60, 196, 177, 0) 42%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 右侧边缘的一道细折射边，像玻璃的倒角 */
 .sidebar::after {
   content: '';
   position: absolute;
-  inset: 0 0 0 auto;
+  inset: 10px 0 10px auto;
   width: 1px;
+  border-radius: 1px;
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in srgb, var(--accent-400) 26%, transparent) 30%,
-    color-mix(in srgb, var(--accent-400) 12%, transparent) 70%,
+    rgba(255, 255, 255, 0.95) 22%,
+    rgba(22, 150, 138, 0.22) 58%,
     transparent
   );
   pointer-events: none;
+  z-index: 0;
+}
+
+.sidebar > * {
+  position: relative;
+  z-index: 1;
 }
 
 .brand {
@@ -195,14 +285,16 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   flex: 0 0 38px;
   display: grid;
   place-items: center;
-  border-radius: 11px;
-  background: var(--accent-400);
-  color: var(--ink-950);
+  border-radius: 12px;
+  background: linear-gradient(140deg, #2fb3a3, #0f7a6b 72%);
+  color: #fff;
   font-family: var(--font-serif);
   font-size: 21px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px rgba(15, 122, 107, 0.28);
 }
 
 .brand-text {
@@ -217,14 +309,14 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   font-size: 19px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #f3fbf9;
+  color: var(--text);
   line-height: 1.2;
 }
 
 .brand-sub {
   font-size: 10.5px;
   letter-spacing: 0.16em;
-  color: #7f9c96;
+  color: var(--text-3);
   white-space: nowrap;
 }
 
@@ -235,17 +327,18 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   height: 28px;
   display: grid;
   place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #8ea9a4;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.42);
+  color: var(--text-2);
   cursor: pointer;
-  transition: background 0.14s, color 0.14s;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 
 .collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #f2fbf9;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--accent-700);
+  box-shadow: 0 2px 8px rgba(12, 56, 52, 0.1);
 }
 
 .collapse-btn svg {
@@ -260,46 +353,58 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   margin: 4px 11px 8px;
   font-size: 10.5px;
   letter-spacing: 0.16em;
-  color: #6d8a84;
+  color: var(--text-3);
+  font-weight: 600;
 }
 
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 10px 11px;
-  border-radius: 9px;
-  color: #a9c0bb;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  color: var(--text-2);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   text-decoration: none;
-  transition: background 0.14s, color 0.14s;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s, border-color 0.16s;
 }
 
 .nav-item svg {
   flex: 0 0 20px;
-  opacity: 0.9;
+  color: var(--text-3);
+  transition: color 0.16s;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #ecf6f4;
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.75);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px rgba(12, 56, 52, 0.05);
+}
+
+.nav-item:hover svg {
+  color: var(--accent-600);
 }
 
 .nav-item.active {
-  background: color-mix(in srgb, var(--accent-400) 17%, transparent);
-  color: #f4fcfa;
+  background: linear-gradient(135deg, #128475, #16968a 58%, #22a898);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+  box-shadow:
+    0 8px 20px rgba(15, 122, 107, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .nav-item.active svg {
-  color: var(--accent-400);
-  opacity: 1;
+  color: #fff;
 }
 
 .side-foot {
@@ -308,7 +413,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   align-items: center;
   gap: 6px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid rgba(12, 56, 52, 0.09);
 }
 
 .user {
@@ -318,7 +423,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   flex: 1;
   min-width: 0;
   padding: 6px;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .avatar {
@@ -328,11 +433,12 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--accent-400) 26%, var(--ink-800));
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ecfaf7;
+  background: linear-gradient(140deg, #d8f2ee, #b7e6de);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: var(--accent-700);
   font-size: 14px;
   font-weight: 700;
+  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.14);
 }
 
 .user-text {
@@ -344,7 +450,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 .user-name {
   font-size: 13px;
   font-weight: 600;
-  color: #eef7f5;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -352,7 +458,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 
 .user-role {
   font-size: 11px;
-  color: #8ea9a4;
+  color: var(--text-3);
 }
 
 .logout-btn {
@@ -361,24 +467,33 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   height: 32px;
   display: grid;
   place-items: center;
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
-  color: #9db6b1;
+  color: var(--text-3);
   cursor: pointer;
-  transition: background 0.14s, color 0.14s;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
 }
 
 .logout-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.8);
+  color: var(--danger);
 }
 
 /* ============ 内容区 ============ */
 .content {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   min-height: 100vh;
+  margin-left: 268px;
+}
+
+.shell.fill {
+  height: 100vh;
+  overflow: hidden;
 }
 
 .shell.fill .content {
@@ -392,9 +507,12 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 /* ============ 折叠态 ============ */
 .collapsed .sidebar {
   width: 74px;
-  flex-basis: 74px;
   padding: 16px 10px 12px;
   align-items: center;
+}
+
+.collapsed .content {
+  margin-left: 102px;
 }
 
 .collapsed .brand {
@@ -435,32 +553,29 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   padding: 4px 0;
 }
 
-/* ============ 窄屏：侧栏变顶部横条 ============ */
+/* ============ 窄屏：侧栏变顶部玻璃横条 ============ */
 @media (max-width: 900px) {
-  .shell {
-    flex-direction: column;
-  }
-
   .sidebar,
   .collapsed .sidebar {
     position: sticky;
-    top: 0;
-    align-self: auto;
+    top: 8px;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: auto;
     height: auto;
-    width: 100%;
-    flex: none;
+    margin: 8px 10px 0;
     flex-direction: row;
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
+    border-radius: 18px;
+    overflow: visible;
     transition: none;
   }
 
   .sidebar::after {
-    inset: auto 0 0 0;
-    width: auto;
-    height: 1px;
-    background: rgba(255, 255, 255, 0.1);
+    display: none;
   }
 
   .brand,
@@ -476,7 +591,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
     height: 32px;
     flex-basis: 32px;
     font-size: 17px;
-    border-radius: 9px;
+    border-radius: 10px;
   }
 
   .brand-text,
@@ -490,7 +605,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   .nav,
   .collapsed .nav {
     flex-direction: row;
-    gap: 2px;
+    gap: 3px;
     flex: 1;
     min-width: 0;
     overflow-x: auto;
@@ -504,7 +619,8 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 
   .nav-item,
   .collapsed .nav-item {
-    padding: 8px 10px;
+    padding: 8px 11px;
+    border-radius: 10px;
     gap: 6px;
     white-space: nowrap;
     font-size: 13.5px;
@@ -520,13 +636,10 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
     flex: none;
   }
 
-  .content {
+  .content,
+  .collapsed .content {
+    margin-left: 0;
     min-height: 0;
-  }
-
-  .shell.fill {
-    height: 100dvh;
-    overflow: hidden;
   }
 
   .shell.fill .content {

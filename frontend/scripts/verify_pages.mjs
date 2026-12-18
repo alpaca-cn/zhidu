@@ -139,8 +139,8 @@ report(
       { name: '出现「确认密码」', pass: /确认密码/.test(txt) },
       { name: '出现「真实姓名」', pass: /真实姓名/.test(txt) },
       { name: '出现角色选择（学生/教师）', pass: /学生/.test(txt) && /教师/.test(txt) },
-      { name: '文本框 2、密码框 2、单选 2',
-        pass: textInputs.length === 2 && pwInputs.length === 2 && radios.length === 2,
+      { name: '文本框 3（用户名/姓名/验证码）、密码框 2、单选 2',
+        pass: textInputs.length === 3 && pwInputs.length === 2 && radios.length === 2,
         detail: 'text=' + textInputs.length + ' pw=' + pwInputs.length + ' radio=' + radios.length },
     ];
 `,
@@ -199,6 +199,7 @@ report(
     var inputs = document.querySelectorAll('input');
     setVal(inputs[0], '2024337');
     setVal(inputs[1], 'goodpass');
+    setVal(inputs[2], '1234');
     await sleep(200);
     var form = document.querySelector('form.form') || document.querySelector('form');
     var btn = form.querySelector('button[type=submit]') || form.querySelector('button');
@@ -207,7 +208,9 @@ report(
     var tok = localStorage.getItem('zhidu_token');
     var user = localStorage.getItem('zhidu_user');
     var calls = (window.__LOG__ || []).filter(function (x) { return x.indexOf('/auth/login') >= 0; });
+    var capCalls = (window.__LOG__ || []).filter(function (x) { return x.indexOf('/auth/captcha') >= 0; });
     return [
+      { name: '发起了 /auth/captcha 取验证码', pass: capCalls.length >= 1, detail: capCalls.join(' | ') },
       { name: '发起了 /auth/login', pass: calls.length >= 1, detail: calls.join(' | ') },
       { name: '写入了 token', pass: !!tok, detail: String(tok) },
       { name: '写入了 user', pass: !!user && user.indexOf('江正雨') >= 0, detail: String(user).slice(0, 120) },
@@ -226,6 +229,7 @@ report(
     var inputs = document.querySelectorAll('input');
     setVal(inputs[0], 'wronguser');
     setVal(inputs[1], 'wrongpass');
+    setVal(inputs[2], '1234');
     await sleep(200);
     var form = document.querySelector('form.form') || document.querySelector('form');
     var btn = form.querySelector('button[type=submit]') || form.querySelector('button');

@@ -286,6 +286,11 @@ window.fetch = function (url, init) {
     });
   }
 
+  if (url.indexOf('/auth/captcha') >= 0) {
+    // 1x1 透明 PNG，够 <img> 渲染即可
+    var px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    return reply(200, { code: 'OK', data: { captchaId: 'captcha_preview_1', image: px, expiresIn: 300 } });
+  }
   if (url.indexOf('/auth/login') >= 0) {
     if (String(init.body).indexOf('wrong') >= 0) {
       return reply(401, { code: 'UNAUTHENTICATED', message: '用户名或密码错误' });

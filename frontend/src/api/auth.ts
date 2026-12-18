@@ -22,11 +22,34 @@ export interface LoginResult {
 
 const USER_KEY = 'zhidu_user'
 
-/** 登录并落本地。 */
-export async function login(username: string, password: string): Promise<SessionUser> {
+/** 图形验证码：image 是 PNG 的 data URL，直接给 img.src；答案只在服务端。 */
+export interface CaptchaChallenge {
+  captchaId: string
+  image: string
+  /** 有效期（秒），当前 300 */
+  expiresIn: number
+}
+
+/**
+ * 领取一张新验证码。
+ *
+ * 每次调用都会生成新图并作废旧题；登录失败后也要重新领——
+ * 服务端校验是一次性消费，同一张码不能重复用。
+ */
+export async function fetchCaptcha(): Promise<CaptchaChallenge> {
+  return request<CaptchaChallenge>('/auth/captcha', { auth: false })
+}
+
+/** 登录并落本地。验证码由登录页从 fetchCaptcha 领取后回填。 */
+export async function login(
+  username: string,
+  password: string,
+  captchaId: string,
+  captchaCode: string,
+): Promise<SessionUser> {
   const data = await request<LoginResult>('/auth/login', {
     method: 'POST',
-    body: { username, password },
+    body: { username, password, captchaId, captchaCode },
     auth: false,
   })
   setToken(data.token)
