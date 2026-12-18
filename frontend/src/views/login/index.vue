@@ -18,7 +18,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login, register } from '@/api/auth'
+import { fetchCaptcha, login, register } from '@/api/auth'
 import { errorText } from '@/api/http'
 
 const route = useRoute()
@@ -34,6 +34,37 @@ const confirmPassword = ref('')
 const role = ref<'STUDENT' | 'TEACHER'>('STUDENT')
 const remember = ref(true)
 
+// ---------------- 图形验证码 ----------------
+const captchaId = ref('')
+const captchaImage = ref('')
+const captchaCode = ref('')
+const captchaLoading = ref(false)
+const captchaError = ref('')
+
+/**
+ * 领取/刷新验证码。
+ *
+ * 切 Tab、点图片、提交失败都会调它。失败时给一行小字提示并提供“重试”，
+ * 不把整个表单锁死——至少用户能看到是验证码服务的问题，不是自己输错了。
+ */
+async function loadCaptcha(): Promise<void> {
+  if (captchaLoading.value) return
+  captchaLoading.value = true
+  captchaError.value = ''
+  captchaCode.value = ''
+  try {
+    const c = await fetchCaptcha()
+    captchaId.value = c.captchaId
+    captchaImage.value = c.image
+  } catch (e) {
+    captchaId.value = ''
+    captchaImage.value = ''
+    captchaError.value = errorText(e)
+  } finally {
+    captchaLoading.value = false
+  }
+}
+
 const submitting = ref(false)
 const errorMsg = ref('')
 const okMsg = ref('')
@@ -44,6 +75,7 @@ function switchTab(next: Tab): void {
   tab.value = next
   errorMsg.value = ''
   okMsg.value = ''
+  if (!captchaId.value) void loadCaptcha()
 }
 
 /** 前端只做最粗的校验，其余交给服务端（服务端文案更准确）。 */
@@ -58,6 +90,8 @@ function localError(): string {
     if (!realName.value.trim()) return '请填写真实姓名'
     if (p !== confirmPassword.value) return '两次输入的密码不一致'
   }
+  if (!captchaId.value) return '验证码未加载，请点击图片重试'
+  if (!captchaCode.value.trim()) return '请填写图形验证码'
   return ''
 }
 
@@ -80,9 +114,9 @@ async function submit(): Promise<void> {
         role: role.value,
       })
       // 注册成功直接登录，少一次操作
-      await login(username.value.trim(), password.value)
+      await login(username.value.trim(), password.value, captchaId.value, captchaCode.value.trim())
     } else {
-      await login(username.value.trim(), password.value)
+      await login(username.value.trim(), password.value, captchaId.value, captchaCode.value.trim())
     }
     // 记住用户名：下次打开自动填上
     if (remember.value) {
@@ -94,6 +128,9 @@ async function submit(): Promise<void> {
     await router.replace(redirect)
   } catch (e) {
     errorMsg.value = errorText(e)
+    // 无论失败原因是什么，这张验证码都已作废（服务端一次性消费）——
+    // 不刷新的话用户第二次提交必然报“验证码已失效”，看起来像永远登不上
+    void loadCaptcha()
   } finally {
     submitting.value = false
   }
@@ -116,6 +153,7 @@ onMounted(() => {
     username.value = saved
     remember.value = true
   }
+  void loadCaptcha()
 })
 
 /** 演示账号一键填充：只在登录 Tab 用。 */
@@ -300,6 +338,48 @@ function fill(name: string): void {
                 </label>
               </div>
             </fieldset>
+
+            <div class="field captcha-field">
+              <span class="sr-only">图形验证码</span>
+              <div class="captcha-row">
+                <div class="input-wrap">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3.5 5 6.3v5.4c0 4.2 2.8 7.3 7 8.8 4.2-1.5 7-4.6 7-8.8V6.3L12 3.5Z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <input
+                    id="captchaCode"
+                    v-model="captchaCode"
+                    type="text"
+                    name="captchaCode"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="4"
+                    placeholder="图形验证码"
+                    :disabled="submitting"
+                  />
+                </div>
+                <button
+                  type="button"
+                  class="captcha-btn"
+                  :class="{ loading: captchaLoading }"
+                  :aria-label="captchaLoading ? '正在加载验证码' : '点击刷新验证码'"
+                  title="点击刷新验证码"
+                  :disabled="submitting || captchaLoading"
+                  @click="loadCaptcha"
+                >
+                  <img v-if="captchaImage" :src="captchaImage" alt="图形验证码，点击刷新" />
+                  <span v-else class="captcha-placeholder">
+                    {{ captchaLoading ? '加载中…' : '点击加载' }}
+                  </span>
+                </button>
+              </div>
+              <p v-if="captchaError" class="captcha-hint error">
+                {{ captchaError }}
+                <button type="button" class="link-btn" @click="loadCaptcha">重试</button>
+              </p>
+              <p v-else class="captcha-hint">看不清？点右侧图片换一张</p>
+            </div>
 
             <label v-if="tab === 'login'" class="remember">
               <input v-model="remember" type="checkbox" :disabled="submitting" />
@@ -749,6 +829,87 @@ function fill(name: string): void {
 .input-wrap input:disabled {
   background: #f7f8fb;
   cursor: not-allowed;
+}
+
+/* ---------- 图形验证码 ---------- */
+.captcha-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.captcha-row .input-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.captcha-row input {
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.captcha-btn {
+  flex: 0 0 132px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid #e4e5ee;
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.captcha-btn:hover:not(:disabled) {
+  border-color: #646cff;
+  box-shadow: 0 4px 12px rgba(100, 108, 255, 0.16);
+}
+
+.captcha-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.captcha-btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.captcha-btn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.captcha-placeholder {
+  font-size: 12px;
+  color: #9a97b5;
+}
+
+.captcha-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #9a97b5;
+}
+
+.captcha-hint.error {
+  color: #b0342a;
+}
+
+.link-btn {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #646cff;
+  font-size: inherit;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 /* ---------- 记住用户名 ---------- */

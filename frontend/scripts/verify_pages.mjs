@@ -127,9 +127,10 @@ report(
   runProbe(
     'login-guest.html',
     `
-    var tabs = document.querySelectorAll('.tabs button');
-    if (tabs.length < 2) return [{ name: '两个 Tab', pass: false, detail: '找到 ' + tabs.length }];
-    tabs[1].click();
+    // 新版登录页（派聪明式）：Tab 切换是表单底部的 .alt-btn 按钮
+    var tabBtn = document.querySelector('.alt-btn');
+    if (!tabBtn) return [{ name: '切换 Tab 按钮', pass: false, detail: '找到 0' }];
+    tabBtn.click();
     await sleep(250);
     var txt = document.body.innerText;
     var textInputs = document.querySelectorAll('input[type=text]');
@@ -154,7 +155,7 @@ report(
   runProbe(
     'login-guest.html',
     `
-    document.querySelectorAll('.tabs button')[1].click();
+    document.querySelector('.alt-btn').click();
     await sleep(250);
     var inputs = document.querySelectorAll('input');
     setVal(inputs[0], '2024337');
