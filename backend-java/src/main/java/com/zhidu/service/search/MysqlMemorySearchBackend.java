@@ -53,6 +53,26 @@ public class MysqlMemorySearchBackend implements SearchBackend {
     /** 余弦相似度下限：低于这个值的视为不相关。 */
     private static final double MIN_COSINE = 0.25;
 
+    /**
+     * 关键词路为空时，向量路单独使用所需的更高置信度。
+     *
+     * <p><b>为什么要单独设一个更高的门槛</b>：实测发现，只靠向量一路时，
+     * 0.25 的门槛形同虚设——问「RAID」「量子计算机」「TCP 三次握手」这些
+     * <b>资料里根本没有</b>的内容，向量仍会返回 5 条不相关片段（最高余弦
+     * 0.4~0.53，因为同语言学术文本的向量基线本来就高）。
+     *
+     * <p>后果不是"多返回几条"，而是**模型以为搜到了**：它会拿死锁/调度
+     * 的片段去回答 RAID，或者反复换关键词重试直到撞 MAX_TURNS。
+     * 实测问「资料里有没有讲 RAID」就是撞 MAX_TURNS 收场。
+     *
+     * <p>所以：关键词 0 命中时（用户问的东西资料里可能压根没有），
+     * 向量必须给出**明显更高**的相似度才采信。0.55 这个值是按实测定的：
+     * 当前语料里相关查询（关键词有命中的）余弦在 0.46~0.85，
+     * 不相关查询最高 0.527；取 0.55 能把不相关的全挡掉，
+     * 且不误伤任何"关键词有命中"的相关查询（那条路不走这个门槛）。
+     */
+    private static final double MIN_COSINE_VECTOR_ONLY = 0.55;
+
     private final ChunkRepository chunkRepository;
     private final DocumentRepository documentRepository;
     private final RrfFusion rrf = new RrfFusion();
@@ -174,8 +194,27 @@ public class MysqlMemorySearchBackend implements SearchBackend {
             return kw.size() > topK ? kw.subList(0, topK) : kw;
         }
         if (kw.isEmpty()) {
-            log.debug("混合检索：关键词路为空，仅用向量");
-            return vec.size() > topK ? vec.subList(0, topK) : vec;
+            // 关键词 0 命中 —— 用户问的东西资料里可能压根没有。
+            //
+            // 这时**不能**把向量结果原样返回：实测问「RAID」「量子计算机」
+            // 「TCP 三次握手」这些资料里没有的内容，向量仍会给出 5 条不相关
+            // 片段（最高余弦 0.4~0.53）。模型会当成"搜到了"，拿死锁/调度的
+            // 片段去回答，或者反复换关键词重试直到撞 MAX_TURNS。
+            //
+            // 所以这里用更高的门槛：只有余弦明显高（>= 0.55）才采信。
+            // 实测当前语料里，关键词有命中的相关查询余弦在 0.46~0.85；
+            // 不相关查询最高 0.527 —— 0.55 能把不相关的挡掉。
+            List<ScoredChunk> confident = vec.stream()
+                    .filter(c -> c.score() >= MIN_COSINE_VECTOR_ONLY)
+                    .toList();
+            if (confident.isEmpty()) {
+                log.debug("混合检索：关键词 0 命中，向量 {} 条均低于置信门槛 {}，按无结果返回",
+                        vec.size(), MIN_COSINE_VECTOR_ONLY);
+                return List.of();
+            }
+            log.debug("混合检索：关键词路为空，向量 {} 条中 {} 条过置信门槛，仅用向量",
+                    vec.size(), confident.size());
+            return confident.size() > topK ? confident.subList(0, topK) : confident;
         }
 
         List<ScoredChunk> fused = rrf.fuse(topK, kw, vec);
