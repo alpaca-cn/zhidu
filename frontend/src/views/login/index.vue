@@ -438,7 +438,7 @@ function fill(name: string): void {
   display: flex;
   justify-content: center;
   padding: 26px 24px 34px;
-  background: #f7f8fb;
+  background: #f7f6fb;
   color: #34304e;
 }
 
@@ -827,7 +827,7 @@ function fill(name: string): void {
 }
 
 .input-wrap input:disabled {
-  background: #f7f8fb;
+  background: #f7f6fb;
   cursor: not-allowed;
 }
 

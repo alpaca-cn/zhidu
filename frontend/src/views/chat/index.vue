@@ -997,7 +997,7 @@ onBeforeUnmount(() => {
   background: var(--accent-600);
   border-color: var(--accent-600);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.28);
+  box-shadow: 0 1px 2px rgba(74, 82, 217, 0.28);
 }
 
 .btn.primary:hover:not(:disabled) {
@@ -1052,7 +1052,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(10, 33, 31, 0.42);
+  background: rgba(28, 24, 52, 0.42);
   backdrop-filter: blur(2px);
   z-index: 100;
 }

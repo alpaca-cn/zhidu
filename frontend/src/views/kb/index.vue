@@ -1137,7 +1137,7 @@ onBeforeUnmount(() => {
   background: var(--accent-600);
   border-color: var(--accent-600);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.28);
+  box-shadow: 0 1px 2px rgba(74, 82, 217, 0.28);
 }
 
 .btn.primary:hover:not(:disabled) {
@@ -1812,8 +1812,8 @@ onBeforeUnmount(() => {
 
 .ext.docx,
 .ext.doc {
-  background: color-mix(in srgb, #1f5fa8 12%, var(--surface));
-  color: #1f5fa8;
+  background: color-mix(in srgb, #4a52d9 12%, var(--surface));
+  color: #4a52d9;
 }
 
 .doc-info {
@@ -1910,7 +1910,7 @@ onBeforeUnmount(() => {
   color: var(--accent-700);
   border-color: color-mix(in srgb, var(--accent-400) 60%, var(--line));
   background: var(--accent-50);
-  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.1);
+  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.12);
 }
 
 /* ---------- 预览弹窗 ---------- */
@@ -1921,7 +1921,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 22px;
-  background: rgba(10, 32, 30, 0.3);
+  background: rgba(28, 24, 52, 0.32);
   -webkit-backdrop-filter: blur(7px) saturate(1.1);
   backdrop-filter: blur(7px) saturate(1.1);
 }
@@ -1934,7 +1934,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: 22px;
   background: #fff;
-  box-shadow: 0 30px 80px rgba(8, 40, 36, 0.28), 0 2px 10px rgba(8, 40, 36, 0.08);
+  box-shadow: 0 30px 80px rgba(31, 24, 66, 0.28), 0 2px 10px rgba(31, 24, 66, 0.09);
   overflow: hidden;
 }
 
@@ -1944,7 +1944,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 16px 18px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #ffffff, #f8fbfb);
+  background: linear-gradient(180deg, #ffffff, #f8f7ff);
 }
 
 .preview-ext {
@@ -2031,7 +2031,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #fdffff, #f6fbfa);
+  background: linear-gradient(180deg, #fdfdff, #f6f5ff);
 }
 
 .page-no {

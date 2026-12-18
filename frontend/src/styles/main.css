@@ -2,10 +2,13 @@
  * 知渡 · 设计系统
  * ============================================================
  *
- * 白色为主 + 青绿强调 + 液态玻璃侧栏。
+ * 白色为主 + 靛紫强调 + 液态玻璃侧栏。
+ *
+ * 色板参考 https://smart.paicoding.com 的深紫底 + 紫罗兰渐变 + 白字，
+ * 这里取其浅色版：白纸面 / 淡紫玻璃 / 靛蓝主色（#646cff）/ 墨紫文字。
  *
  * 层次怎么分：
- *   1. 纸面（近白冷调底 #f6f9f9）——「这是页面」
+ *   1. 纸面（近白淡紫冷调底 #f7f6fb）——「这是页面」
  *   2. 玻璃（半透明白 + 背景模糊）——「我在哪」（侧栏 / 品牌面）
  *   3. 卡片（纯白 + 轻阴影 + 细边）——「看什么 / 哪一块」
  *
@@ -24,22 +27,22 @@
 
 :root {
   /* ---------- 墨色：只作文字与极少量深色锚点 ---------- */
-  --ink-950: #0c1f1c;
-  --ink-900: #122a26;
-  --ink-850: #17332e;
-  --ink-800: #1c3d37;
-  --ink-700: #235048;
-  --ink-600: #2c6258;
-  --ink-500: #3a7d70;
+  --ink-950: #1f1c33;
+  --ink-900: #26223c;
+  --ink-850: #2e2a45;
+  --ink-800: #363155;
+  --ink-700: #454068;
+  --ink-600: #56517a;
+  --ink-500: #6f6c8c;
 
-  /* ---------- 青绿：主强调色 ---------- */
-  --accent-700: #0b5f55;
-  --accent-600: #0f7a6b;
-  --accent-500: #16968a;
-  --accent-400: #3cc4b1;
-  --accent-200: #a9e5da;
-  --accent-100: #d8f2ee;
-  --accent-50: #eef9f7;
+  /* ---------- 靛紫：主强调色（取自参考站紫罗兰渐变，浅色版） ---------- */
+  --accent-700: #4a52d9;
+  --accent-600: #646cff;
+  --accent-500: #7b82ff;
+  --accent-400: #a5abff;
+  --accent-200: #cdd0ff;
+  --accent-100: #e4e6ff;
+  --accent-50: #f5f4ff;
 
   /* ---------- 琥珀：少量语义（待办 / 提醒） ---------- */
   --amber-700: #8a5a12;
@@ -47,18 +50,18 @@
   --amber-100: #fbefdc;
 
   /* ---------- 纸面与线条 ---------- */
-  --paper: #f6f9f9;            /* 页面底：近白冷调 */
-  --paper-2: #eef4f4;          /* 次级底：分区 / 侧栏内衬 */
+  --paper: #f7f6fb;            /* 页面底：近白淡紫冷调 */
+  --paper-2: #efedf8;          /* 次级底：分区 / 侧栏内衬 */
   --surface: #ffffff;          /* 卡片 / 控件底 */
-  --surface-2: #f2f6f7;        /* 次级面：表头、悬浮 */
-  --surface-3: #e7eef0;
-  --line: #e5ecee;             /* 常规边线 */
-  --line-strong: #cfdbdf;      /* 强调边线 */
+  --surface-2: #f4f3fb;        /* 次级面：表头、悬浮 */
+  --surface-3: #eae8f5;
+  --line: #e7e5f2;             /* 常规边线 */
+  --line-strong: #d3d0e6;      /* 强调边线 */
 
   /* ---------- 文字 ---------- */
-  --text: #10201d;             /* 主文字：近黑墨绿 */
-  --text-2: #4c5f5b;           /* 次要文字 */
-  --text-3: #7b8d89;           /* 三级 / 占位 */
+  --text: #2e2a45;             /* 主文字：墨紫（参考站深紫底白字，这里反转为浅底墨字） */
+  --text-2: #555173;           /* 次要文字 */
+  --text-3: #8b88a8;           /* 三级 / 占位 */
 
   /* ---------- 语义色 ---------- */
   --ok: #1b7346;
@@ -67,26 +70,26 @@
   --warn-bg: #fbf1de;
   --danger: #b0342a;
   --danger-bg: #fbeae7;
-  --info: #1f5fa8;
-  --info-bg: #e7f0fb;
+  --info: #4a52d9;
+  --info-bg: #eef0ff;
 
   /* ---------- 液态玻璃 ---------- */
   --glass-bg: linear-gradient(
     152deg,
-    rgba(255, 255, 255, 0.82) 0%,
-    rgba(255, 255, 255, 0.54) 38%,
-    rgba(232, 246, 244, 0.58) 72%,
-    rgba(255, 255, 255, 0.66) 100%
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.56) 38%,
+    rgba(236, 234, 255, 0.58) 72%,
+    rgba(255, 255, 255, 0.68) 100%
   );
   --glass-bg-soft: linear-gradient(
     152deg,
     rgba(255, 255, 255, 0.9) 0%,
-    rgba(246, 252, 251, 0.72) 100%
+    rgba(246, 245, 255, 0.74) 100%
   );
   --glass-blur: blur(22px) saturate(180%);
-  --glass-edge: rgba(255, 255, 255, 0.78);
-  --glass-shadow: 0 20px 50px rgba(12, 56, 52, 0.12), 0 2px 10px rgba(12, 56, 52, 0.06);
-  --glass-shadow-sm: 0 8px 24px rgba(12, 56, 52, 0.08), 0 1px 4px rgba(12, 56, 52, 0.05);
+  --glass-edge: rgba(255, 255, 255, 0.8);
+  --glass-shadow: 0 20px 50px rgba(37, 30, 78, 0.12), 0 2px 10px rgba(37, 30, 78, 0.06);
+  --glass-shadow-sm: 0 8px 24px rgba(37, 30, 78, 0.08), 0 1px 4px rgba(37, 30, 78, 0.05);
 
   /* ---------- 字体 ---------- */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
@@ -100,10 +103,10 @@
   --r-lg: 12px;
   --r-xl: 16px;
 
-  /* 阴影带一点青绿倾向（不是纯黑透明），在白纸上更干净 */
-  --shadow-1: 0 1px 2px rgba(12, 56, 52, 0.05), 0 1px 1px rgba(12, 56, 52, 0.03);
-  --shadow-2: 0 2px 6px rgba(12, 56, 52, 0.06), 0 8px 20px rgba(12, 56, 52, 0.06);
-  --shadow-3: 0 12px 34px rgba(12, 56, 52, 0.12), 0 2px 8px rgba(12, 56, 52, 0.06);
+  /* 阴影带一点墨紫倾向（不是纯黑透明），在白纸上更干净 */
+  --shadow-1: 0 1px 2px rgba(37, 30, 78, 0.05), 0 1px 1px rgba(37, 30, 78, 0.03);
+  --shadow-2: 0 2px 6px rgba(37, 30, 78, 0.06), 0 8px 20px rgba(37, 30, 78, 0.06);
+  --shadow-3: 0 12px 34px rgba(37, 30, 78, 0.13), 0 2px 8px rgba(37, 30, 78, 0.06);
 
   /* ---------- 兼容旧变量（页面里还在用） ---------- */
   --fg: var(--text);
@@ -130,8 +133,8 @@ body {
   /* 近白底 + 两团极淡的青/蓝光晕：给玻璃一点可透视的色温，不是纯灰 */
   background-color: var(--paper);
   background-image:
-    radial-gradient(900px 520px at 8% -10%, rgba(60, 196, 177, 0.09), transparent 62%),
-    radial-gradient(760px 480px at 100% 0%, rgba(120, 178, 255, 0.08), transparent 60%);
+    radial-gradient(900px 520px at 8% -10%, rgba(124, 108, 255, 0.11), transparent 62%),
+    radial-gradient(760px 480px at 100% 0%, rgba(198, 152, 255, 0.09), transparent 60%);
   background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);

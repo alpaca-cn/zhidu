@@ -179,7 +179,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   left: -6%;
   width: 420px;
   height: 420px;
-  background: radial-gradient(circle at 40% 40%, rgba(60, 196, 177, 0.55), rgba(60, 196, 177, 0) 68%);
+  background: radial-gradient(circle at 40% 40%, rgba(124, 108, 255, 0.5), rgba(124, 108, 255, 0) 68%);
 }
 
 .blob-b {
@@ -187,7 +187,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   left: 4%;
   width: 460px;
   height: 460px;
-  background: radial-gradient(circle at 50% 50%, rgba(122, 178, 255, 0.42), rgba(122, 178, 255, 0) 68%);
+  background: radial-gradient(circle at 50% 50%, rgba(122, 168, 255, 0.38), rgba(122, 168, 255, 0) 68%);
   animation-delay: -6s;
   animation-duration: 22s;
 }
@@ -197,7 +197,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   left: 16%;
   width: 280px;
   height: 280px;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 214, 150, 0.32), rgba(255, 214, 150, 0) 68%);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 190, 160, 0.26), rgba(255, 190, 160, 0) 68%);
   animation-delay: -11s;
   animation-duration: 26s;
 }
@@ -236,7 +236,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   transition: width 0.2s ease, padding 0.2s ease, border-radius 0.2s ease;
 }
 
-/* 顶部内侧的一抹高光 + 底部青绿折射：玻璃的厚度感 */
+/* 顶部内侧的一抹高光 + 底部靛紫折射：玻璃的厚度感 */
 .sidebar::before {
   content: '';
   position: absolute;
@@ -244,7 +244,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   border-radius: inherit;
   background:
     linear-gradient(118deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 30%),
-    linear-gradient(298deg, rgba(60, 196, 177, 0.16) 0%, rgba(60, 196, 177, 0) 42%);
+    linear-gradient(298deg, rgba(124, 108, 255, 0.18) 0%, rgba(124, 108, 255, 0) 42%);
   pointer-events: none;
   z-index: 0;
 }
@@ -260,7 +260,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
     to bottom,
     transparent,
     rgba(255, 255, 255, 0.95) 22%,
-    rgba(22, 150, 138, 0.22) 58%,
+    rgba(124, 108, 255, 0.26) 58%,
     transparent
   );
   pointer-events: none;
@@ -286,7 +286,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: linear-gradient(140deg, #2fb3a3, #0f7a6b 72%);
+  background: linear-gradient(140deg, #8b8cff, #646cff 72%);
   color: #fff;
   font-family: var(--font-serif);
   font-size: 21px;
@@ -294,7 +294,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   line-height: 1;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 6px 16px rgba(15, 122, 107, 0.28);
+    0 6px 16px rgba(100, 108, 255, 0.32);
 }
 
 .brand-text {
@@ -338,7 +338,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 .collapse-btn:hover {
   background: rgba(255, 255, 255, 0.85);
   color: var(--accent-700);
-  box-shadow: 0 2px 8px rgba(12, 56, 52, 0.1);
+  box-shadow: 0 2px 8px rgba(37, 30, 78, 0.1);
 }
 
 .collapse-btn svg {
@@ -387,7 +387,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   background: rgba(255, 255, 255, 0.62);
   border-color: rgba(255, 255, 255, 0.75);
   color: var(--text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px rgba(12, 56, 52, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px rgba(37, 30, 78, 0.06);
 }
 
 .nav-item:hover svg {
@@ -395,11 +395,11 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
 }
 
 .nav-item.active {
-  background: linear-gradient(135deg, #128475, #16968a 58%, #22a898);
+  background: linear-gradient(135deg, #5961f6, #646cff 58%, #8b8cff);
   border-color: rgba(255, 255, 255, 0.35);
   color: #fff;
   box-shadow:
-    0 8px 20px rgba(15, 122, 107, 0.26),
+    0 8px 20px rgba(100, 108, 255, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
@@ -413,7 +413,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   align-items: center;
   gap: 6px;
   padding-top: 12px;
-  border-top: 1px solid rgba(12, 56, 52, 0.09);
+  border-top: 1px solid rgba(37, 30, 78, 0.09);
 }
 
 .user {
@@ -433,12 +433,12 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(140deg, #d8f2ee, #b7e6de);
+  background: linear-gradient(140deg, #e4e6ff, #c9ccff);
   border: 1px solid rgba(255, 255, 255, 0.9);
   color: var(--accent-700);
   font-size: 14px;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(15, 122, 107, 0.14);
+  box-shadow: 0 2px 8px rgba(100, 108, 255, 0.18);
 }
 
 .user-text {

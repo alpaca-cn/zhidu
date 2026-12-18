@@ -795,7 +795,7 @@ onBeforeUnmount(stopPoll)
   color: #fff;
   border-color: var(--accent-600);
   font-weight: 550;
-  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.26);
+  box-shadow: 0 1px 2px rgba(74, 82, 217, 0.26);
 }
 
 .btn.primary:hover:not(:disabled) {

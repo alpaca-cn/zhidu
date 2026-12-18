@@ -118,7 +118,7 @@ onMounted(async () => {
   border-radius: 28px;
   border: 1px solid var(--glass-edge);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 250, 248, 0.9) 46%, rgba(238, 246, 254, 0.92) 100%);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 244, 255, 0.92) 46%, rgba(238, 240, 255, 0.94) 100%);
   box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--text);
 }
@@ -132,8 +132,8 @@ onMounted(async () => {
   z-index: 0;
   background: radial-gradient(
     circle at center,
-    rgba(60, 196, 177, 0.26) 0%,
-    rgba(60, 196, 177, 0) 64%
+    rgba(124, 108, 255, 0.26) 0%,
+    rgba(124, 108, 255, 0) 64%
   );
   pointer-events: none;
 }
@@ -146,7 +146,7 @@ onMounted(async () => {
   height: 120px;
   background: repeating-linear-gradient(
     to right,
-    rgba(15, 122, 107, 0.06) 0 1px,
+    rgba(100, 108, 255, 0.07) 0 1px,
     transparent 1px 16px
   );
   pointer-events: none;
@@ -172,13 +172,13 @@ onMounted(async () => {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: linear-gradient(140deg, #2fb3a3, #0f7a6b 72%);
+  background: linear-gradient(140deg, #8b8cff, #646cff 72%);
   color: #fff;
   font-family: var(--font-serif);
   font-size: 22px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(15, 122, 107, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(100, 108, 255, 0.3);
 }
 
 .hero-brand {
@@ -212,13 +212,13 @@ onMounted(async () => {
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 2px 10px rgba(12, 56, 52, 0.07);
+  box-shadow: 0 2px 10px rgba(37, 30, 78, 0.07);
   transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .hero-cta:hover {
   background: #fff;
-  box-shadow: 0 6px 18px rgba(12, 56, 52, 0.12);
+  box-shadow: 0 6px 18px rgba(37, 30, 78, 0.12);
   transform: translateY(-1px);
 }
 
@@ -282,14 +282,14 @@ onMounted(async () => {
 }
 
 .btn.primary {
-  background: linear-gradient(135deg, #128475, #16968a 60%, #22a898);
+  background: linear-gradient(135deg, #5961f6, #646cff 60%, #8b8cff);
   color: #fff;
-  box-shadow: 0 8px 20px rgba(15, 122, 107, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 20px rgba(100, 108, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn.primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 26px rgba(15, 122, 107, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 26px rgba(100, 108, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn.ghost {
@@ -301,7 +301,7 @@ onMounted(async () => {
 .btn.ghost:hover {
   background: #fff;
   border-color: var(--accent-400);
-  box-shadow: 0 6px 16px rgba(12, 56, 52, 0.08);
+  box-shadow: 0 6px 16px rgba(37, 30, 78, 0.08);
 }
 
 /* 状态条：一枚半透明玻璃胶囊，像安静的指示灯 */
@@ -316,7 +316,7 @@ onMounted(async () => {
   background: rgba(255, 255, 255, 0.62);
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
   backdrop-filter: blur(12px) saturate(1.4);
-  box-shadow: 0 4px 14px rgba(12, 56, 52, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(37, 30, 78, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   font-size: 12.5px;
   color: var(--text-2);
 }
