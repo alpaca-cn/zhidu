@@ -38,8 +38,9 @@ import {
   type DocumentItem,
   type FolderNode,
 } from '@/api/course'
-import { cachedUser, logout, type SessionUser } from '@/api/auth'
+import { cachedUser, type SessionUser } from '@/api/auth'
 import { errorText } from '@/api/http'
+import AppShell from '@/components/AppShell.vue'
 
 const router = useRouter()
 
@@ -611,15 +612,6 @@ function resolveCourseSelection(): void {
   }
 }
 
-function goChat(): void {
-  router.push({ path: '/chat', query: courseId.value ? { courseId: String(courseId.value) } : {} })
-}
-
-function onLogout(): void {
-  logout()
-  router.push('/login')
-}
-
 // ================================================================
 // 生命周期
 // ================================================================
@@ -647,24 +639,7 @@ onBeforeUnmount(stopPoll)
 </script>
 
 <template>
-  <div class="kb">
-    <header class="topbar">
-      <div class="brand">
-        <span class="logo">知渡</span>
-        <span v-if="me" class="who">
-          {{ me.name || me.username }}
-          <small>{{ me.role === 'TEACHER' ? '教师' : me.role === 'ADMIN' ? '管理员' : '学生' }}</small>
-        </span>
-      </div>
-      <nav class="nav">
-        <button type="button" class="nav-item active">资料库</button>
-        <button type="button" class="nav-item" @click="goChat">问答</button>
-        <button type="button" class="nav-item" @click="router.push('/review')">复习</button>
-        <button type="button" class="nav-item" @click="router.push('/mistake')">错题本</button>
-        <button type="button" class="nav-item ghost" @click="onLogout">退出</button>
-      </nav>
-    </header>
-
+  <AppShell active="kb">
     <main class="body">
       <div class="head">
         <div>
@@ -978,89 +953,15 @@ onBeforeUnmount(stopPoll)
         </div>
       </template>
     </main>
-  </div>
+  </AppShell>
 </template>
 
 <style scoped>
-.kb {
-  min-height: 100vh;
-  background: var(--bg);
-}
-
-/* ---------- 顶栏 ---------- */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 24px;
-  height: 54px;
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.logo {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.who {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.who small {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  font-size: 11px;
-  color: var(--fg);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-}
-
-.nav-item.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
-.nav-item.ghost {
-  margin-left: 8px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
 /* ---------- 主体 ---------- */
 .body {
-  max-width: 1000px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 28px 24px 56px;
+  padding: 30px 32px 64px;
 }
 
 .head {
@@ -1072,17 +973,18 @@ onBeforeUnmount(stopPoll)
 }
 
 .head h1 {
-  font-size: 24px;
-  margin: 0 0 8px;
-  letter-spacing: -0.01em;
+  font-size: 27px;
+  margin: 0 0 9px;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .sub {
   margin: 0;
-  max-width: 58ch;
+  max-width: 62ch;
   font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--muted);
+  line-height: 1.65;
+  color: var(--text-2);
 }
 
 .head-actions {
@@ -1093,28 +995,33 @@ onBeforeUnmount(stopPoll)
 
 .btn {
   padding: 8px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13px;
   font-weight: 550;
   cursor: pointer;
   font-family: inherit;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--fg);
+  border-color: var(--text-3);
+  background: var(--surface-2);
 }
 
 .btn.primary {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.28);
 }
 
 .btn.primary:hover:not(:disabled) {
-  opacity: 0.86;
+  background: var(--accent-700);
+  border-color: var(--accent-700);
+  border-color: var(--accent-700);
 }
 
 .btn:disabled {
@@ -1127,10 +1034,12 @@ onBeforeUnmount(stopPoll)
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding: 14px;
+  padding: 16px;
   margin-bottom: 18px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .inline-fields {
@@ -1148,22 +1057,23 @@ onBeforeUnmount(stopPoll)
 
 .inline-fields span {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .inline-fields input {
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 7px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13px;
   font-family: inherit;
 }
 
 .inline-fields input:focus {
   outline: none;
-  border-color: var(--fg);
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 16%, transparent);
 }
 
 /* ---------- 课程条 ---------- */
@@ -1172,19 +1082,21 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 11px 15px;
   margin-bottom: 18px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   font-size: 13px;
 }
 
 .course-pick select {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
   border-radius: 7px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
   font-weight: 600;
   font-family: inherit;
@@ -1192,19 +1104,20 @@ onBeforeUnmount(stopPoll)
 }
 
 .course-meta {
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .invite {
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .invite code {
   margin-left: 4px;
   padding: 2px 7px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  color: var(--fg);
+  background: var(--accent-50);
+  border: 1px solid var(--accent-100);
+  color: var(--accent-700);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;
   letter-spacing: 0.04em;
@@ -1213,47 +1126,43 @@ onBeforeUnmount(stopPoll)
 /* ---------- 消息 ---------- */
 .msg {
   margin: 0 0 14px;
-  padding: 10px 13px;
+  padding: 11px 14px;
   border-radius: 8px;
   font-size: 13px;
   line-height: 1.6;
 }
 
 .msg.error {
-  color: #a12b2b;
-  background: #fdf2f2;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 .msg.ok {
-  color: #1c7a45;
-  background: #eefaf2;
-}
-
-@media (prefers-color-scheme: dark) {
-  .msg.error {
-    color: #ffb4b4;
-    background: rgba(255, 100, 100, 0.12);
-  }
-  .msg.ok {
-    color: #8fe0b0;
-    background: rgba(60, 200, 120, 0.12);
-  }
+  color: var(--ok);
+  background: var(--ok-bg);
+  border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
 }
 
 /* ---------- 工作区 ---------- */
 .workspace {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 22px;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
 
 .tree {
   position: sticky;
-  top: 16px;
+  top: 24px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .tree-root,
@@ -1262,49 +1171,56 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--fg);
+  color: var(--text);
   font-size: 13px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background 0.12s, color 0.12s;
 }
 
 .tree-root {
   font-weight: 600;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .tree-root small,
 .tree-item small {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--text-3);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
 .tree-root:hover,
 .tree-item:hover {
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  background: var(--surface-2);
 }
 
 .tree-root.active,
 .tree-item.active {
-  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  background: var(--accent-50);
+  color: var(--accent-700);
   font-weight: 600;
+}
+
+.tree-root.active small,
+.tree-item.active small {
+  color: var(--accent-600);
 }
 
 .folder-icon {
   display: inline-flex;
-  color: var(--muted);
+  color: var(--text-3);
   flex-shrink: 0;
 }
 
 .tree-item.active .folder-icon {
-  color: var(--fg);
+  color: var(--accent-600);
 }
 
 .folder-name {
@@ -1353,10 +1269,10 @@ onBeforeUnmount(stopPoll)
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: var(--bg);
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--text-2);
   font-size: 10.5px;
   font-family: inherit;
   line-height: 1;
@@ -1364,13 +1280,13 @@ onBeforeUnmount(stopPoll)
 }
 
 .folder-ops button:hover {
-  border-color: var(--fg);
-  color: var(--fg);
+  border-color: var(--text-3);
+  color: var(--text);
 }
 
 .folder-ops button.danger:hover {
-  border-color: #c0392b;
-  color: #c0392b;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 /* ---------- 重命名 / 移动 的内联表单 ---------- */
@@ -1388,10 +1304,10 @@ onBeforeUnmount(stopPoll)
   flex: 1;
   min-width: 0;
   padding: 4px 7px;
-  border: 1px solid var(--fg);
+  border: 1px solid var(--accent-500);
   border-radius: 5px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12.5px;
   font-family: inherit;
 }
@@ -1400,10 +1316,10 @@ onBeforeUnmount(stopPoll)
 .folder-move button {
   flex-shrink: 0;
   padding: 3px 7px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11.5px;
   font-family: inherit;
   cursor: pointer;
@@ -1411,25 +1327,25 @@ onBeforeUnmount(stopPoll)
 
 .folder-rename button[type='submit'],
 .folder-move button:first-of-type {
-  border-color: var(--fg);
-  background: var(--fg);
-  color: var(--bg);
+  border-color: var(--accent-600);
+  background: var(--accent-600);
+  color: #fff;
 }
 
 .folder-move .move-label {
   flex-shrink: 0;
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .folder-move select {
   flex: 1;
   min-width: 0;
   padding: 3px 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 5px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11.5px;
   font-family: inherit;
 }
@@ -1442,8 +1358,10 @@ onBeforeUnmount(stopPoll)
 .members-panel {
   margin-bottom: 18px;
   padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .members-head {
@@ -1473,7 +1391,7 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 20px;
   font-size: 12.5px;
 }
@@ -1482,19 +1400,19 @@ onBeforeUnmount(stopPoll)
   padding: 0 6px;
   border-radius: 4px;
   font-size: 10.5px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  color: var(--muted);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 .member-role.teacher {
-  background: color-mix(in srgb, #2f6fb5 13%, transparent);
-  color: #26578c;
+  background: var(--accent-100);
+  color: var(--accent-700);
 }
 
 .members-hint {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
   line-height: 1.6;
 }
 
@@ -1507,20 +1425,20 @@ onBeforeUnmount(stopPoll)
   flex: 1;
   min-width: 0;
   padding: 5px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12.5px;
   font-family: inherit;
 }
 
 .member-add select {
   padding: 5px 7px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12.5px;
   font-family: inherit;
 }
@@ -1529,16 +1447,16 @@ onBeforeUnmount(stopPoll)
   margin: 4px 0 8px;
   padding: 0 10px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .tree-add {
   margin-top: 8px;
   padding: 6px 10px;
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--line-strong);
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 12.5px;
   font-family: inherit;
   text-align: left;
@@ -1546,8 +1464,8 @@ onBeforeUnmount(stopPoll)
 }
 
 .tree-add:hover {
-  border-color: var(--fg);
-  color: var(--fg);
+  border-color: var(--accent-500);
+  color: var(--accent-700);
 }
 
 .folder-form {
@@ -1560,25 +1478,25 @@ onBeforeUnmount(stopPoll)
   flex: 1;
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12.5px;
   font-family: inherit;
 }
 
 .folder-form input:focus {
   outline: none;
-  border-color: var(--fg);
+  border-color: var(--accent-500);
 }
 
 .folder-form button {
   padding: 6px 10px;
   border: 0;
   border-radius: 6px;
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--accent-600);
+  color: #fff;
   font-size: 12.5px;
   cursor: pointer;
 }
@@ -1601,24 +1519,24 @@ onBeforeUnmount(stopPoll)
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-2);
   font-family: inherit;
   font-size: 12.5px;
   cursor: pointer;
 }
 
 .crumb:last-child {
-  color: var(--fg);
+  color: var(--text);
   font-weight: 600;
 }
 
 .crumb:hover {
-  color: var(--fg);
+  color: var(--accent-700);
 }
 
 .sep {
-  color: var(--muted);
-  opacity: 0.6;
+  color: var(--text-3);
+  opacity: 0.7;
 }
 
 .dropzone {
@@ -1627,40 +1545,49 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 22px 16px;
+  padding: 26px 16px;
   margin-bottom: 14px;
-  border: 1px dashed var(--border);
-  border-radius: 10px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
   text-align: center;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.dropzone:hover {
+  border-color: var(--accent-400);
+  background: color-mix(in srgb, var(--accent-50) 55%, var(--surface));
 }
 
 .dropzone.dragging {
-  border-color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  border-color: var(--accent-500);
+  background: var(--accent-50);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-500) 12%, transparent);
 }
 
 .dropzone.busy {
   border-style: solid;
+  border-color: var(--accent-400);
 }
 
 .drop-text {
   font-size: 13.5px;
-  color: var(--fg);
+  color: var(--text);
 }
 
 .drop-hint {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .link {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--fg);
+  color: var(--accent-700);
   font-size: inherit;
   font-family: inherit;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -1668,18 +1595,19 @@ onBeforeUnmount(stopPoll)
 
 .link.small {
   font-size: 12px;
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--text-2);
 }
 
 .link:hover {
-  color: var(--fg);
+  color: var(--accent-600);
 }
 
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid var(--border);
-  border-top-color: var(--fg);
+  border: 2px solid var(--accent-100);
+  border-top-color: var(--accent-600);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -1692,11 +1620,12 @@ onBeforeUnmount(stopPoll)
 
 .docs-empty {
   padding: 30px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
   text-align: center;
   font-size: 13.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .doc-list {
@@ -1705,7 +1634,7 @@ onBeforeUnmount(stopPoll)
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .doc {
@@ -1713,9 +1642,17 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition: border-color 0.14s, box-shadow 0.14s, transform 0.14s;
+}
+
+.doc:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-2);
 }
 
 .doc-main {
@@ -1728,16 +1665,33 @@ onBeforeUnmount(stopPoll)
 .ext {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-  color: var(--muted);
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-3);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   flex-shrink: 0;
+}
+
+/* 按格式给一点区分色：不喧宾夺主，只是扫一眼能分清 */
+.ext.pptx {
+  background: color-mix(in srgb, #c05621 12%, var(--surface));
+  color: #b4531c;
+}
+
+.ext.pdf {
+  background: color-mix(in srgb, #b0342a 12%, var(--surface));
+  color: #a5312a;
+}
+
+.ext.docx,
+.ext.doc {
+  background: color-mix(in srgb, #1f5fa8 12%, var(--surface));
+  color: #1f5fa8;
 }
 
 .doc-info {
@@ -1749,7 +1703,8 @@ onBeforeUnmount(stopPoll)
 
 .doc-name {
   font-size: 13.5px;
-  font-weight: 550;
+  font-weight: 600;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1757,7 +1712,7 @@ onBeforeUnmount(stopPoll)
 
 .doc-meta {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1769,50 +1724,47 @@ onBeforeUnmount(stopPoll)
 }
 
 .badge {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
   border-radius: 20px;
   font-size: 11.5px;
   font-weight: 550;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--text-2);
+  background: var(--surface-2);
   white-space: nowrap;
 }
 
+.badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+}
+
 .badge.ok {
-  color: #1c7a45;
-  background: #eefaf2;
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 
 .badge.warn {
-  color: #8a5a12;
-  background: #fdf6e8;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 
 .badge.bad {
-  color: #a12b2b;
-  background: #fdf2f2;
-}
-
-@media (prefers-color-scheme: dark) {
-  .badge.ok {
-    color: #8fe0b0;
-    background: rgba(60, 200, 120, 0.12);
-  }
-  .badge.warn {
-    color: #e8c27a;
-    background: rgba(220, 160, 60, 0.12);
-  }
-  .badge.bad {
-    color: #ffb4b4;
-    background: rgba(255, 100, 100, 0.12);
-  }
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 
 .hint-line {
   margin: 12px 0 0;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .sr-only {

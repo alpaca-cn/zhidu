@@ -15,18 +15,8 @@
  *   mastery <= 1 视为"待攻克"，会进错题本并在次日回顾日重现。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { listMistakes, updateMastery, type Mistake } from './api'
-import { cachedUser, logout } from '@/api/auth'
-
-const router = useRouter()
-const me = cachedUser()
-
-/** 顶部导航，与资料库/问答/复习三页保持一致。 */
-function goLogout(): void {
-  logout()
-  router.push('/login')
-}
+import AppShell from '@/components/AppShell.vue'
 
 const props = defineProps<{
   courseId?: string
@@ -114,26 +104,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="mistake-page">
-    <!-- 顶部导航：与资料库/问答/复习三页一致。
-         原先这页没有导航，刷新后只能改地址栏回不去。 -->
-    <header class="topbar">
-      <div class="brand">
-        <span class="logo">知渡</span>
-        <span v-if="me" class="who">
-          {{ me.name || me.username }}
-          <small>{{ me.role === 'TEACHER' ? '教师' : me.role === 'ADMIN' ? '管理员' : '学生' }}</small>
-        </span>
-      </div>
-      <nav class="nav">
-        <button type="button" class="nav-item" @click="router.push('/kb')">资料库</button>
-        <button type="button" class="nav-item" @click="router.push('/chat')">问答</button>
-        <button type="button" class="nav-item" @click="router.push('/review')">复习</button>
-        <button type="button" class="nav-item active">错题本</button>
-        <button type="button" class="nav-item ghost" @click="goLogout">退出</button>
-      </nav>
-    </header>
-
+  <AppShell active="mistake">
     <section class="board">
       <header class="head">
         <div>
@@ -235,84 +206,15 @@ onMounted(load)
         </ul>
       </template>
     </template>
-  </section>
-  </div>
+    </section>
+  </AppShell>
 </template>
 
 <style scoped>
-/* 顶部导航（与资料库/问答/复习三页同一套） */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 24px;
-  height: 54px;
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.logo {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.who {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.who small {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  font-size: 11px;
-  color: var(--fg);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-}
-
-.nav-item.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
-.nav-item.ghost {
-  margin-left: 8px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
 .board {
-  max-width: 820px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: 32px 20px 56px;
+  padding: 30px 32px 64px;
 }
 
 .head {
@@ -324,27 +226,36 @@ onMounted(load)
 }
 
 h1 {
-  font-size: 24px;
-  margin: 0 0 8px;
+  font-size: 27px;
+  margin: 0 0 9px;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .sub {
   font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--muted);
+  line-height: 1.65;
+  color: var(--text-2);
   margin: 0;
-  max-width: 56ch;
+  max-width: 60ch;
 }
 
 .refresh {
   flex-shrink: 0;
   padding: 7px 14px;
   font-size: 13px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: transparent;
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
   cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.refresh:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--text-3);
 }
 
 .refresh:disabled {
@@ -354,22 +265,23 @@ h1 {
 
 .error {
   padding: 11px 14px;
-  border: 1px solid #f0a0a0;
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
   border-radius: 8px;
-  background: #fdf2f2;
-  color: #a12b2b;
+  background: var(--danger-bg);
+  color: var(--danger);
   font-size: 13.5px;
   margin: 0 0 18px;
 }
 
 .empty {
   padding: 36px 20px;
-  border: 1px dashed var(--border);
-  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
   text-align: center;
   font-size: 13.5px;
   line-height: 1.7;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .stats {
@@ -380,34 +292,64 @@ h1 {
 }
 
 .stat {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 数字卡左上角一条短色线，给三个统计项一点节奏 */
+.stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--line-strong);
+  opacity: 0.5;
+}
+
+.stat:first-child::before {
+  background: var(--amber-600);
+  opacity: 1;
+}
+
+.stat:nth-child(2)::before {
+  background: var(--ok);
+  opacity: 1;
 }
 
 .num {
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 25px;
+  font-weight: 700;
   line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 .label {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .group-title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 650;
   margin: 0 0 10px;
+  color: var(--text);
 }
 
 .group-title small {
   font-weight: 400;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .list {
@@ -424,13 +366,16 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 15px 17px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .item.done {
-  opacity: 0.72;
+  opacity: 0.8;
+  box-shadow: none;
 }
 
 .item-main {
@@ -449,44 +394,47 @@ h1 {
 .point {
   font-size: 14.5px;
   font-weight: 600;
+  color: var(--text);
+  line-height: 1.45;
 }
 
 .badge {
   font-size: 11.5px;
-  color: #a12b2b;
-  background: #fdf2f2;
+  color: var(--danger);
+  background: var(--danger-bg);
   padding: 2px 8px;
   border-radius: 20px;
+  font-weight: 500;
 }
 
 .badge.ok {
-  color: #1c7a45;
-  background: #eefaf2;
+  color: var(--ok);
+  background: var(--ok-bg);
 }
 
 .meter {
   height: 6px;
   border-radius: 3px;
-  background: var(--border);
+  background: var(--surface-3);
   overflow: hidden;
 }
 
 .meter-fill {
   height: 100%;
   border-radius: 3px;
-  background: #d9822b;
+  background: var(--amber-600);
   transition: width 0.24s ease;
 }
 
 .meter-fill.ok {
-  background: #2fa36b;
+  background: var(--ok);
 }
 
 .meter-label {
   display: inline-block;
   margin-top: 6px;
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .actions {
@@ -498,17 +446,25 @@ h1 {
 .chip {
   width: 30px;
   height: 30px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--text-2);
   font-size: 12.5px;
+  font-family: inherit;
   cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--text-3);
+  color: var(--text);
 }
 
 .chip.active {
-  border-color: #d9822b;
-  color: #d9822b;
+  border-color: var(--accent-600);
+  background: var(--accent-600);
+  color: #fff;
   font-weight: 650;
 }
 

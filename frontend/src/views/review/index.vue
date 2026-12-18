@@ -20,7 +20,6 @@
  *    或今天落在空档期，都是正常状态。显示成"今天没有安排"而不是报错。
  */
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import {
   createReviewPlan,
   deleteReviewPlan,
@@ -36,13 +35,8 @@ import {
   type ReviewPlan,
 } from '@/api/review'
 import { listCourses, type CourseBrief } from '@/api/course'
-import { cachedUser, logout, type SessionUser } from '@/api/auth'
 import { errorText } from '@/api/http'
-
-const router = useRouter()
-
-// ---------------- 会话 ----------------
-const me = ref<SessionUser | null>(cachedUser())
+import AppShell from '@/components/AppShell.vue'
 
 // ---------------- 课程 ----------------
 const courses = ref<CourseBrief[]>([])
@@ -424,37 +418,10 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(stopPoll)
-
-function doLogout(): void {
-  logout()
-  router.push('/login')
-}
-
-function goKb(): void {
-  router.push('/kb')
-}
 </script>
 
 <template>
-  <div class="review">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <div class="brand">
-        <span class="logo">知渡</span>
-        <span class="who" v-if="me">
-          {{ me.name }}
-          <small>{{ me.role === 'TEACHER' ? '教师' : '学生' }}</small>
-        </span>
-      </div>
-      <nav class="nav">
-        <button class="nav-item" @click="goKb">资料库</button>
-        <button class="nav-item" @click="router.push('/chat')">问答</button>
-        <button class="nav-item active">复习</button>
-        <button class="nav-item" @click="router.push('/mistake')">错题本</button>
-        <button class="nav-item ghost" @click="doLogout">退出</button>
-      </nav>
-    </header>
-
+  <AppShell active="review">
     <main class="body">
       <!-- 课程选择 -->
       <div class="course-bar" v-if="courses.length">
@@ -731,114 +698,44 @@ function goKb(): void {
         </template>
       </section>
     </main>
-  </div>
+  </AppShell>
 </template>
 
 <style scoped>
-.review {
-  min-height: 100vh;
-  background: var(--bg);
-}
-
-/* ---------- 顶栏（与资料库页一致） ---------- */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 24px;
-  height: 54px;
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.logo {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.who {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.who small {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  font-size: 11px;
-  color: var(--fg);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-}
-
-.nav-item.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
-.nav-item.ghost {
-  margin-left: 8px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
 /* ---------- 主体 ---------- */
 .body {
-  max-width: 1000px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 28px 24px 56px;
+  padding: 30px 32px 64px;
 }
 
 .course-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .course-bar select {
   padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .course-bar .hint {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--warn-bg);
+  color: var(--amber-700);
   font-size: 12px;
+  font-weight: 550;
 }
 
 .head {
@@ -850,17 +747,18 @@ function goKb(): void {
 }
 
 .head h1 {
-  font-size: 24px;
-  margin: 0 0 8px;
-  letter-spacing: -0.01em;
+  font-size: 27px;
+  margin: 0 0 9px;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .sub {
   margin: 0;
-  max-width: 58ch;
+  max-width: 62ch;
   font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--muted);
+  line-height: 1.65;
+  color: var(--text-2);
 }
 
 .head-actions {
@@ -872,17 +770,19 @@ function goKb(): void {
 /* ---------- 按钮 ---------- */
 .btn {
   padding: 7px 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
+  font-family: inherit;
   cursor: pointer;
-  transition: background 0.12s;
+  transition: background 0.12s, border-color 0.12s;
 }
 
 .btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  background: var(--surface-2);
+  border-color: var(--text-3);
 }
 
 .btn:disabled {
@@ -891,14 +791,16 @@ function goKb(): void {
 }
 
 .btn.primary {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
-  font-weight: 500;
+  background: var(--accent-600);
+  color: #fff;
+  border-color: var(--accent-600);
+  font-weight: 550;
+  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.26);
 }
 
 .btn.primary:hover:not(:disabled) {
-  opacity: 0.85;
+  background: var(--accent-700);
+  border-color: var(--accent-700);
 }
 
 .btn.tiny {
@@ -907,14 +809,15 @@ function goKb(): void {
 }
 
 .btn.tiny.on {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
+  background: var(--accent-600);
+  color: #fff;
+  border-color: var(--accent-600);
 }
 
 .btn.tiny.danger {
-  color: #c0392b;
-  border-color: color-mix(in srgb, #c0392b 30%, var(--border));
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+  background: var(--surface);
 }
 
 /* ---------- 提示条 ---------- */
@@ -931,15 +834,15 @@ function goKb(): void {
 }
 
 .banner.error {
-  background: color-mix(in srgb, #c0392b 9%, transparent);
-  color: #a03024;
-  border: 1px solid color-mix(in srgb, #c0392b 22%, transparent);
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .banner.ok {
-  background: color-mix(in srgb, #2d7a46 9%, transparent);
-  color: #24603a;
-  border: 1px solid color-mix(in srgb, #2d7a46 22%, transparent);
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
 .banner-close {
@@ -956,8 +859,10 @@ function goKb(): void {
 .card {
   padding: 20px;
   margin-bottom: 20px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .form h2 {
@@ -986,17 +891,17 @@ function goKb(): void {
   display: block;
   margin-bottom: 6px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .field input,
 .field textarea {
   width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
   font-family: inherit;
   resize: vertical;
@@ -1005,7 +910,8 @@ function goKb(): void {
 .field input:focus,
 .field textarea:focus {
   outline: none;
-  border-color: color-mix(in srgb, var(--fg) 35%, var(--border));
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 15%, transparent);
 }
 
 .form-foot {
@@ -1017,13 +923,13 @@ function goKb(): void {
 
 .form-error {
   font-size: 13px;
-  color: #c0392b;
+  color: var(--danger);
 }
 
 .form-note {
   margin: 12px 0 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 /* ---------- 计划列表 ---------- */
@@ -1040,19 +946,22 @@ function goKb(): void {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   cursor: pointer;
-  transition: border-color 0.12s, background 0.12s;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
 
 .plan:hover {
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-2);
 }
 
 .plan.active {
-  border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
-  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  border-color: var(--accent-500);
+  background: var(--accent-50);
 }
 
 .plan-main {
@@ -1065,19 +974,20 @@ function goKb(): void {
   align-items: center;
   gap: 8px;
   font-size: 14.5px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--text);
   margin-bottom: 5px;
 }
 
 .plan-meta {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .plan-err {
   margin-top: 6px;
   font-size: 12.5px;
-  color: #c0392b;
+  color: var(--danger);
 }
 
 .plan-actions {
@@ -1089,32 +999,32 @@ function goKb(): void {
 
 /* ---------- 徽标 ---------- */
 .badge {
-  padding: 1px 7px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 550;
   letter-spacing: 0;
 }
 
 .badge.ready {
-  background: color-mix(in srgb, #2d7a46 13%, transparent);
-  color: #24603a;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 
 .badge.generating {
-  background: color-mix(in srgb, #b8860b 15%, transparent);
-  color: #8a6508;
+  background: var(--warn-bg);
+  color: var(--amber-700);
 }
 
 .badge.failed {
-  background: color-mix(in srgb, #c0392b 13%, transparent);
-  color: #a03024;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 /* ---------- 详情 ---------- */
 .detail {
   padding-top: 24px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .detail-head {
@@ -1137,7 +1047,7 @@ function goKb(): void {
 .detail-sub {
   margin: 0;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .view-switch {
@@ -1149,8 +1059,10 @@ function goKb(): void {
 /* ---------- 日期卡 ---------- */
 .day {
   margin-bottom: 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   overflow: hidden;
 }
 
@@ -1160,7 +1072,7 @@ function goKb(): void {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  background: color-mix(in srgb, var(--fg) 2.5%, transparent);
+  background: var(--surface-2);
 }
 
 .day-head.clickable {
@@ -1168,25 +1080,26 @@ function goKb(): void {
 }
 
 .day-head.clickable:hover {
-  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  background: var(--surface-3);
 }
 
 .chev {
   display: inline-block;
   width: 12px;
   font-size: 10px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .day-index {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .day-date {
   margin-left: 8px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .day-right {
@@ -1198,12 +1111,12 @@ function goKb(): void {
 
 .day-prog {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .day-min {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1212,7 +1125,7 @@ function goKb(): void {
   padding: 12px 16px 0;
   font-size: 13px;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 /* ---------- 标签 ---------- */
@@ -1225,18 +1138,18 @@ function goKb(): void {
 }
 
 .tag.review {
-  background: color-mix(in srgb, #2f6fb5 13%, transparent);
-  color: #26578c;
+  background: var(--info-bg);
+  color: var(--info);
 }
 
 .tag.done {
-  background: color-mix(in srgb, #2d7a46 13%, transparent);
-  color: #24603a;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 
 .tag.skip {
-  background: color-mix(in srgb, var(--fg) 9%, transparent);
-  color: var(--muted);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 /* ---------- 考点列表 ---------- */
@@ -1252,7 +1165,7 @@ function goKb(): void {
   justify-content: space-between;
   gap: 16px;
   padding: 11px 0;
-  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-top: 1px solid var(--line);
 }
 
 .item:first-child {
@@ -1268,19 +1181,20 @@ function goKb(): void {
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.5;
+  color: var(--text);
 }
 
 .item-sum {
   margin: 5px 0 0;
   font-size: 12.5px;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .item-evi {
   margin: 5px 0 0;
   font-size: 11.5px;
-  color: color-mix(in srgb, var(--muted) 80%, transparent);
+  color: var(--text-3);
 }
 
 .item-actions {
@@ -1292,7 +1206,7 @@ function goKb(): void {
 
 .item-est {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1306,24 +1220,26 @@ function goKb(): void {
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: var(--bg);
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--text-2);
   font-size: 11.5px;
+  font-family: inherit;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
 
 .m-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
-  color: var(--fg);
+  border-color: var(--accent-500);
+  color: var(--accent-700);
 }
 
 .m-btn.on {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
+  background: var(--accent-600);
+  color: #fff;
+  border-color: var(--accent-600);
 }
 
 .m-btn:disabled {
@@ -1335,7 +1251,7 @@ function goKb(): void {
 .empty {
   padding: 24px 0;
   font-size: 13.5px;
-  color: var(--muted);
+  color: var(--text-2);
   line-height: 1.7;
 }
 
@@ -1345,7 +1261,7 @@ function goKb(): void {
 }
 
 .error-text {
-  color: #c0392b;
+  color: var(--danger);
 }
 
 /* ---------- 生成中 ---------- */
@@ -1354,8 +1270,9 @@ function goKb(): void {
   align-items: flex-start;
   gap: 14px;
   padding: 22px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
 .generating-box p {
@@ -1364,7 +1281,7 @@ function goKb(): void {
 }
 
 .generating-box .muted {
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 12.5px;
 }
 
@@ -1373,8 +1290,8 @@ function goKb(): void {
   display: inline-block;
   width: 13px;
   height: 13px;
-  border: 2px solid color-mix(in srgb, var(--fg) 20%, transparent);
-  border-top-color: var(--fg);
+  border: 2px solid var(--accent-100);
+  border-top-color: var(--accent-600);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   flex-shrink: 0;
@@ -1393,26 +1310,4 @@ function goKb(): void {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .badge.ready,
-  .tag.done {
-    color: #7cc79b;
-  }
-  .badge.generating {
-    color: #d9b25f;
-  }
-  .badge.failed,
-  .banner.error,
-  .error-text,
-  .plan-err,
-  .form-error {
-    color: #e08779;
-  }
-  .banner.ok {
-    color: #7cc79b;
-  }
-  .tag.review {
-    color: #7aaee0;
-  }
-}
 </style>

@@ -19,11 +19,12 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cachedUser, logout, type SessionUser } from '@/api/auth'
+import { cachedUser, type SessionUser } from '@/api/auth'
 import { errorText, getToken } from '@/api/http'
 import { listCourses, type CourseBrief } from '@/api/course'
 import { QaSocket, type WsFrame, type WsStatus } from '@/utils/ws'
 import { renderMarkdown } from '@/utils/markdown'
+import AppShell from '@/components/AppShell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -335,11 +336,6 @@ function citationSnippet(c: Record<string, unknown>): string {
   return String(c.snippet || '')
 }
 
-function onLogout(): void {
-  logout()
-  router.push('/login')
-}
-
 // ================================================================
 // 生命周期
 // ================================================================
@@ -366,24 +362,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="chat">
-    <header class="topbar">
-      <div class="brand">
-        <span class="logo">知渡</span>
-        <span v-if="me" class="who">
-          {{ me.name || me.username }}
-          <small>{{ me.role === 'TEACHER' ? '教师' : me.role === 'ADMIN' ? '管理员' : '学生' }}</small>
-        </span>
-      </div>
-      <nav class="nav">
-        <button type="button" class="nav-item" @click="router.push('/kb')">资料库</button>
-        <button type="button" class="nav-item active">问答</button>
-        <button type="button" class="nav-item" @click="router.push('/review')">复习</button>
-        <button type="button" class="nav-item" @click="router.push('/mistake')">错题本</button>
-        <button type="button" class="nav-item ghost" @click="onLogout">退出</button>
-      </nav>
-    </header>
-
+  <AppShell active="chat" fill>
     <main class="body">
       <div class="head">
         <div>
@@ -495,7 +474,10 @@ onBeforeUnmount(() => {
       </p>
     </main>
 
-    <!-- 人工确认弹窗（写操作必须确认） -->
+  </AppShell>
+
+  <!-- 人工确认弹窗（写操作必须确认） -->
+  <Teleport to="body">
     <div v-if="pendingConfirm" class="modal-mask" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal">
         <h2 id="confirm-title">需要你确认</h2>
@@ -512,93 +494,18 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
-.chat {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-}
-
-/* ---------- 顶栏（与资料库页一致） ---------- */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 24px;
-  height: 54px;
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.logo {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.who {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.who small {
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  font-size: 11px;
-  color: var(--fg);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.nav-item {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-}
-
-.nav-item.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
-.nav-item.ghost {
-  margin-left: 8px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
 /* ---------- 主体 ---------- */
 .body {
   width: 100%;
-  max-width: 820px;
+  max-width: 880px;
   margin: 0 auto;
-  padding: 26px 24px 32px;
+  padding: 28px 32px 26px;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -612,25 +519,26 @@ onBeforeUnmount(() => {
 }
 
 .head h1 {
-  font-size: 24px;
-  margin: 0 0 8px;
-  letter-spacing: -0.01em;
+  font-size: 27px;
+  margin: 0 0 9px;
+  letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .sub {
   margin: 0;
-  max-width: 56ch;
+  max-width: 60ch;
   font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--muted);
+  line-height: 1.65;
+  color: var(--text-2);
 }
 
 .course-pick select {
-  padding: 7px 10px;
-  border: 1px solid var(--border);
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13px;
   font-weight: 550;
   font-family: inherit;
@@ -657,34 +565,36 @@ onBeforeUnmount(() => {
 
 .empty-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
+  color: var(--text);
 }
 
 .suggestions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 9px;
+  gap: 10px;
   width: 100%;
   max-width: 620px;
 }
 
 .suggestion {
-  padding: 11px 14px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--fg);
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13.5px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .suggestion:hover:not(:disabled) {
-  border-color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  border-color: var(--accent-400);
+  background: var(--accent-50);
+  box-shadow: var(--shadow-1);
 }
 
 .suggestion:disabled {
@@ -695,7 +605,7 @@ onBeforeUnmount(() => {
 .empty-note {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 /* 工具状态条 */
@@ -713,29 +623,29 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tool-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--text-3);
   flex-shrink: 0;
   animation: pulse 1.2s ease-in-out infinite;
 }
 
 .tool.done .tool-dot {
   animation: none;
-  background: var(--muted);
+  background: var(--text-3);
 }
 
 .tool-dot.ok {
-  background: #2fa36b;
+  background: var(--ok);
 }
 
 .tool-dot.bad {
-  background: #d9822b;
+  background: var(--amber-600);
 }
 
 @keyframes pulse {
@@ -745,7 +655,7 @@ onBeforeUnmount(() => {
 }
 
 .tool-name {
-  color: var(--fg);
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -769,8 +679,10 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 9px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-left: 2.5px solid var(--accent-400);
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
 
 .cite-no {
@@ -779,8 +691,8 @@ onBeforeUnmount(() => {
   width: 19px;
   height: 19px;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  color: var(--muted);
+  background: var(--accent-100);
+  color: var(--accent-700);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -806,7 +718,8 @@ onBeforeUnmount(() => {
 
 .cite-page {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--accent-700);
+  font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
 
@@ -814,7 +727,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -824,7 +737,7 @@ onBeforeUnmount(() => {
 /* 思考过程 */
 .thinking {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .thinking summary {
@@ -836,7 +749,7 @@ onBeforeUnmount(() => {
   margin: 6px 0 0;
   padding: 9px 11px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  background: var(--surface-2);
   line-height: 1.65;
   white-space: pre-wrap;
   max-height: 160px;
@@ -896,14 +809,15 @@ onBeforeUnmount(() => {
 .answer-text :deep(hr) {
   margin: 16px 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .answer-text :deep(blockquote) {
   margin: 0 0 10px;
   padding: 9px 12px;
-  border-left: 2px solid var(--border);
-  color: var(--muted);
+  border-left: 2px solid var(--accent-400);
+  background: var(--accent-50);
+  color: var(--text-2);
   font-size: 13.5px;
   line-height: 1.75;
 }
@@ -911,8 +825,8 @@ onBeforeUnmount(() => {
 .answer-text :deep(code) {
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
   font-size: 12.5px;
 }
 
@@ -931,13 +845,13 @@ onBeforeUnmount(() => {
 .answer-text :deep(th),
 .answer-text :deep(td) {
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
 }
 
 .answer-text :deep(th) {
-  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  background: var(--surface-2);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -947,14 +861,14 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   font-size: 13.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .spinner {
   width: 13px;
   height: 13px;
-  border: 2px solid var(--border);
-  border-top-color: var(--fg);
+  border: 2px solid var(--accent-100);
+  border-top-color: var(--accent-600);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -970,7 +884,7 @@ onBeforeUnmount(() => {
   width: 7px;
   height: 15px;
   margin-left: 2px;
-  background: var(--fg);
+  background: var(--accent-600);
   vertical-align: text-bottom;
   animation: blink 1s steps(2, start) infinite;
 }
@@ -991,15 +905,9 @@ onBeforeUnmount(() => {
 }
 
 .msg.error {
-  color: #a12b2b;
-  background: #fdf2f2;
-}
-
-@media (prefers-color-scheme: dark) {
-  .msg.error {
-    color: #ffb4b4;
-    background: rgba(255, 100, 100, 0.12);
-  }
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 .after {
@@ -1008,18 +916,19 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding-top: 6px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .link {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--fg);
+  color: var(--accent-700);
   font-size: inherit;
   font-family: inherit;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -1030,15 +939,18 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   gap: 10px;
-  padding: 10px;
+  padding: 11px 12px;
   margin-top: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  transition: border-color 0.15s;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .composer:focus-within {
-  border-color: var(--fg);
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 14%, transparent);
 }
 
 .input {
@@ -1049,15 +961,14 @@ onBeforeUnmount(() => {
   outline: none;
   resize: none;
   background: transparent;
-  color: var(--fg);
+  color: var(--text);
   font-size: 14px;
   line-height: 1.6;
   font-family: inherit;
 }
 
 .input::placeholder {
-  color: var(--muted);
-  opacity: 0.75;
+  color: var(--text-3);
 }
 
 .composer-side {
@@ -1066,28 +977,32 @@ onBeforeUnmount(() => {
 
 .btn {
   padding: 8px 15px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13px;
   font-weight: 550;
   font-family: inherit;
   cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--fg);
+  border-color: var(--text-3);
+  background: var(--surface-2);
 }
 
 .btn.primary {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--bg);
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(11, 95, 85, 0.28);
 }
 
 .btn.primary:hover:not(:disabled) {
-  opacity: 0.86;
+  background: var(--accent-700);
+  border-color: var(--accent-700);
 }
 
 .btn:disabled {
@@ -1096,8 +1011,9 @@ onBeforeUnmount(() => {
 }
 
 .btn.stop {
-  border-color: #d9822b;
-  color: #a55e12;
+  border-color: color-mix(in srgb, var(--amber-600) 40%, var(--line));
+  color: var(--amber-700);
+  background: var(--warn-bg);
 }
 
 .foot {
@@ -1107,7 +1023,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   margin: 9px 2px 0;
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--text-3);
 }
 
 .ws-state::before {
@@ -1117,16 +1033,16 @@ onBeforeUnmount(() => {
   height: 6px;
   margin-right: 5px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--text-3);
   vertical-align: middle;
 }
 
 .ws-state.open::before {
-  background: #2fa36b;
+  background: var(--ok);
 }
 
 .ws-state.reconnecting::before {
-  background: #d9822b;
+  background: var(--amber-600);
 }
 
 /* ---------- 确认弹窗 ---------- */
@@ -1136,17 +1052,18 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.35);
-  z-index: 50;
+  background: rgba(10, 33, 31, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 100;
 }
 
 .modal {
   width: 100%;
   max-width: 460px;
-  padding: 22px;
-  border-radius: 12px;
-  background: var(--bg);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+  padding: 24px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
 }
 
 .modal h2 {
@@ -1158,15 +1075,16 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   font-size: 13.5px;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .modal-risk {
   margin: 0 0 10px;
   padding: 9px 11px;
   border-radius: 7px;
-  background: #fdf6e8;
-  color: #8a5a12;
+  background: var(--warn-bg);
+  border: 1px solid color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--amber-700);
   font-size: 12.5px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1176,7 +1094,8 @@ onBeforeUnmount(() => {
   margin: 0 0 16px;
   padding: 10px 11px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  background: var(--surface-2);
+  color: var(--text);
   font-size: 12px;
   line-height: 1.6;
   max-height: 160px;
@@ -1203,29 +1122,12 @@ onBeforeUnmount(() => {
   border: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .modal-risk {
-    background: rgba(220, 160, 60, 0.14);
-    color: #e8c27a;
-  }
-  .btn.stop {
-    border-color: #b0712a;
-    color: #e8b877;
-  }
-}
-
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .body {
     padding: 18px 14px 24px;
   }
   .head {
     flex-direction: column;
-  }
-  .topbar {
-    padding: 0 14px;
-  }
-  .who {
-    display: none;
   }
 }
 </style>

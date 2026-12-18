@@ -111,11 +111,48 @@ function fill(name: string): void {
 
 <template>
   <main class="auth-page">
-    <div class="auth-card">
-      <header class="brand">
-        <h1>知渡</h1>
-        <p class="tagline">只认你老师资料、说清每句答案出处、按剩余天数帮你排复习计划的 AI 助教。</p>
-      </header>
+    <!-- 左：品牌面（墨青） -->
+    <section class="pitch" aria-hidden="true">
+      <div class="pitch-top">
+        <span class="seal">渡</span>
+        <div class="pitch-brand">
+          <span class="pitch-name">知渡</span>
+          <span class="pitch-sub">教学支持系统</span>
+        </div>
+      </div>
+
+      <div class="pitch-mid">
+        <p class="pitch-kicker">浙理 AI 校园黑客大赛 · 赛题一</p>
+        <h2 class="pitch-title">
+          把课件变成<br />会答、会讲出处、<br />会排复习的助教。
+        </h2>
+        <ul class="pitch-list">
+          <li>
+            <span class="num">01</span>
+            <span><strong>先检索，再回答</strong>每句结论都能点回原文页码。</span>
+          </li>
+          <li>
+            <span class="num">02</span>
+            <span><strong>从你的课件里抽考点</strong>按天排成复习计划，答错的次日再练。</span>
+          </li>
+          <li>
+            <span class="num">03</span>
+            <span><strong>找不到就直说</strong>资料里没有的内容，不会拿别处硬凑。</span>
+          </li>
+        </ul>
+      </div>
+
+      <p class="pitch-foot">搜索是本地 BM25，措辞交给模型 · 引用可溯源</p>
+    </section>
+
+    <!-- 右：表单 -->
+    <section class="auth-panel">
+      <div class="auth-card">
+          <header class="brand">
+            <p class="brand-eyebrow">{{ tab === 'login' ? '欢迎回来' : '第一次来？' }}</p>
+            <h1>{{ tab === 'login' ? '登录知渡' : '注册账号' }}</h1>
+            <p class="tagline">只认你老师资料、说清每句答案出处、按剩余天数帮你排复习计划的 AI 助教。</p>
+          </header>
 
       <div class="tabs" role="tablist" aria-label="登录或注册">
         <button
@@ -215,14 +252,15 @@ function fill(name: string): void {
         </button>
       </form>
 
-      <footer class="demo-hint">
-        <p>演示账号（密码都是 <code>123456</code>）：</p>
-        <p>
-          <button type="button" class="fill" @click="fill('teacher01')">teacher01 · 张老师</button>
-          <button type="button" class="fill" @click="fill('student01')">student01 · 同学A</button>
-        </p>
-      </footer>
-    </div>
+        <footer class="demo-hint">
+          <p>演示账号（密码都是 <code>123456</code>）：</p>
+          <p>
+            <button type="button" class="fill" @click="fill('teacher01')">teacher01 · 张老师</button>
+            <button type="button" class="fill" @click="fill('student01')">student01 · 同学A</button>
+          </p>
+        </footer>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -230,40 +268,211 @@ function fill(name: string): void {
 .auth-page {
   min-height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--paper);
+}
+
+/* ============ 左侧品牌面 ============ */
+.pitch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 44px 52px;
+  background: var(--ink-900);
+  color: #dbe9e6;
+  overflow: hidden;
+}
+
+/* 右上角一团很淡的青光：让深色面有一点空间纵深，不是死板一块 */
+.pitch::before {
+  content: '';
+  position: absolute;
+  top: -18%;
+  right: -12%;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--accent-400) 26%, transparent) 0%,
+    transparent 62%
+  );
+  pointer-events: none;
+}
+
+/* 底部一条细密横线纹理，像纸边 */
+.pitch::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 160px;
+  background: repeating-linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.045) 0 1px,
+    transparent 1px 14px
+  );
+  pointer-events: none;
+}
+
+.pitch > * {
+  position: relative;
+  z-index: 1;
+}
+
+.pitch-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.seal {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
   place-items: center;
-  padding: 32px 20px;
-  background: var(--bg);
+  border-radius: 12px;
+  background: var(--accent-400);
+  color: var(--ink-950);
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35), 0 3px 14px rgba(0, 0, 0, 0.3);
+}
+
+.pitch-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pitch-name {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #f3fbf9;
+  line-height: 1.2;
+}
+
+.pitch-sub {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #7f9c96;
+}
+
+.pitch-mid {
+  max-width: 460px;
+}
+
+.pitch-kicker {
+  margin: 0 0 16px;
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+  color: var(--accent-400);
+}
+
+.pitch-title {
+  margin: 0 0 30px;
+  font-family: var(--font-serif);
+  font-size: clamp(30px, 3.4vw, 42px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: 0.01em;
+  color: #f5fcfa;
+}
+
+.pitch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pitch-list li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #a9c0bb;
+}
+
+.pitch-list .num {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--accent-400);
+  padding-top: 3px;
+}
+
+.pitch-list strong {
+  display: block;
+  color: #eaf6f4;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 1px;
+}
+
+.pitch-foot {
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: #6d8a84;
+}
+
+/* ============ 右侧表单 ============ */
+.auth-panel {
+  display: grid;
+  place-items: center;
+  padding: 40px 32px;
+  background: var(--paper);
 }
 
 .auth-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 396px;
 }
 
 .brand {
-  margin-bottom: 28px;
+  margin-bottom: 26px;
+}
+
+.brand-eyebrow {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  color: var(--accent-700);
+  font-weight: 600;
 }
 
 .brand h1 {
-  font-size: 30px;
+  font-size: 27px;
   letter-spacing: -0.02em;
-  margin: 0 0 8px;
+  margin: 0 0 10px;
+  color: var(--text);
 }
 
 .tagline {
   margin: 0;
   font-size: 13px;
   line-height: 1.7;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tabs {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  margin-bottom: 22px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+  margin-bottom: 20px;
 }
 
 .tabs button {
@@ -272,15 +481,18 @@ function fill(name: string): void {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-2);
   font-size: 14px;
   font-weight: 550;
+  font-family: inherit;
   cursor: pointer;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 
 .tabs button.active {
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
 }
 
 .form {
@@ -298,31 +510,31 @@ function fill(name: string): void {
 .label {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text-2);
   letter-spacing: 0.01em;
 }
 
 input[type='text'],
 input[type='password'] {
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 14px;
   font-family: inherit;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 input:focus {
   outline: none;
-  border-color: var(--fg);
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 15%, transparent);
 }
 
 input::placeholder {
-  color: var(--muted);
-  opacity: 0.7;
+  color: var(--text-3);
 }
 
 .roles {
@@ -347,19 +559,21 @@ input::placeholder {
   align-items: flex-start;
   gap: 8px;
   padding: 11px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 8px;
+  background: var(--surface);
   cursor: pointer;
   transition: border-color 0.15s;
 }
 
 .role:has(input:checked) {
-  border-color: var(--fg);
+  border-color: var(--accent-500);
+  background: var(--accent-50);
 }
 
 .role input {
   margin: 2px 0 0;
-  accent-color: var(--fg);
+  accent-color: var(--accent-600);
 }
 
 .role span {
@@ -376,7 +590,7 @@ input::placeholder {
 .role small {
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .msg {
@@ -388,37 +602,35 @@ input::placeholder {
 }
 
 .msg.error {
-  color: #a12b2b;
-  background: #fdf2f2;
-}
-
-@media (prefers-color-scheme: dark) {
-  .msg.error {
-    color: #ffb4b4;
-    background: rgba(255, 100, 100, 0.12);
-  }
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .msg.ok {
-  color: #1c7a45;
-  background: #eefaf2;
+  color: var(--ok);
+  background: var(--ok-bg);
+  border: 1px solid color-mix(in srgb, var(--ok) 22%, transparent);
 }
 
 .submit {
   margin-top: 4px;
-  padding: 11px 0;
+  padding: 12px 0;
   border: 0;
   border-radius: 8px;
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--accent-600);
+  color: #fff;
   font-size: 14.5px;
   font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
-  transition: opacity 0.15s;
+  box-shadow: 0 2px 8px rgba(11, 95, 85, 0.28);
+  transition: background 0.15s, box-shadow 0.15s;
 }
 
 .submit:hover:not(:disabled) {
-  opacity: 0.86;
+  background: var(--accent-700);
+  box-shadow: 0 3px 12px rgba(11, 95, 85, 0.34);
 }
 
 .submit:disabled {
@@ -427,12 +639,12 @@ input::placeholder {
 }
 
 .demo-hint {
-  margin-top: 28px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .demo-hint p {
@@ -440,27 +652,69 @@ input::placeholder {
 }
 
 .demo-hint code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-  color: var(--fg);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .fill {
   margin: 0 6px 6px 0;
-  padding: 5px 10px;
-  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
+  background: var(--surface);
+  color: var(--text);
   font-size: 12px;
+  font-family: inherit;
   cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
 }
 
 .fill:hover {
-  border-color: var(--fg);
+  border-color: var(--accent-500);
+  background: var(--accent-50);
+}
+
+/* 窄屏：品牌面收成一条，表单占满 */
+@media (max-width: 860px) {
+  .auth-page {
+    grid-template-columns: 1fr;
+  }
+
+  .pitch {
+    padding: 22px 22px 20px;
+    gap: 16px;
+  }
+
+  .pitch-mid {
+    max-width: none;
+  }
+
+  .pitch-kicker {
+    margin-bottom: 10px;
+  }
+
+  .pitch-title {
+    margin: 0 0 16px;
+    font-size: 24px;
+    line-height: 1.3;
+  }
+
+  .pitch-list {
+    display: none;
+  }
+
+  .pitch-foot {
+    display: none;
+  }
+
+  .auth-panel {
+    place-items: start center;
+    padding: 26px 20px 40px;
+  }
 }
 
 @media (max-width: 420px) {
