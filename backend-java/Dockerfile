@@ -50,12 +50,15 @@ WORKDIR /app
 COPY --from=build /build/target/zhidu-backend-0.1.0-SNAPSHOT.jar /app/app.jar
 
 # 非 root 运行：容器逃逸后少一层权限
-RUN useradd -r -u 10001 zhidu && chown -R zhidu:zhidu /app
+RUN useradd -r -u 10001 zhidu && chown -R zhidu:zhidu /app \
+    && mkdir -p /data/files && chown -R zhidu:zhidu /data
 USER zhidu
 
 # JVM 参数：2C4G 下堆给 512m；SerialGC 省内存、少线程
 # （容器里不需要并行 GC 的那套开销）
 ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseSerialGC"
+# 上传原文件 / 预览 PDF 缓存目录（compose 里挂 java-files 数据卷）
+ENV ZHIDU_STORAGE_DIR=/data/files
 # 时区：日志时间要跟宿舍/评委看的一致
 ENV TZ=Asia/Shanghai
 
