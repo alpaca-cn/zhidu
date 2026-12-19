@@ -53,13 +53,16 @@ public class ToolMockController {
     private final MysqlMemorySearchBackend searchBackend;
     private final FailoverEmbeddingClient embeddingClient;
     private final AuthzService authzService;
+    private final com.zhidu.service.stats.LearningStatsService statsService;
 
     public ToolMockController(MysqlMemorySearchBackend searchBackend,
                               FailoverEmbeddingClient embeddingClient,
-                              AuthzService authzService) {
+                              AuthzService authzService,
+                              com.zhidu.service.stats.LearningStatsService statsService) {
         this.searchBackend = searchBackend;
         this.embeddingClient = embeddingClient;
         this.authzService = authzService;
+        this.statsService = statsService;
     }
 
     // ================================================================
@@ -214,6 +217,23 @@ public class ToolMockController {
                                 "dueAt", "2026-12-22T23:59:00", "type", "HOMEWORK"))));
     }
 
+    /**
+     * 学情统计。
+     *
+     * <p><b>2026-12-19 改成真实数据</b>。原来返回写死的 {@code avg: 76.5} 和三条
+     * 假薄弱点——Agent 的 {@code get_learning_stats} 工具读的就是这里，
+     * 意味着学生问"我学得怎么样"时，模型会一本正经地讲出四个和这个学生
+     * 毫无关系的数字。<b>假数据比没有数据更糟</b>：没有数据时模型会说
+     * "还没有记录"，假数据会被当成事实复述。
+     *
+     * <p>{@code scope} 语义：
+     * <ul>
+     *   <li>{@code self}：只算 {@code studentId} 这个人（默认）</li>
+     *   <li>{@code class}：算全班，返回每个学生 + 班级薄弱点</li>
+     * </ul>
+     *
+     * <p>{@code studentId} 不传时返回课程级汇总（用于教师端概览）。
+     */
     @GetMapping("/courses/{courseId}/stats")
     public ApiResponse<Map<String, Object>> stats(
             @PathVariable Long courseId,
@@ -222,19 +242,59 @@ public class ToolMockController {
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
-        return ApiResponse.ok(Map.of(
-                "courseId", String.valueOf(courseId),
-                "scope", scope,
-                "avg", 76.5,
-                "weakPoints", List.of(
-                        Map.of("knowledgePoint", "死锁的四个必要条件", "masteryScore", 0.42),
-                        Map.of("knowledgePoint", "银行家算法的安全性检查", "masteryScore", 0.38),
-                        Map.of("knowledgePoint", "页面置换算法", "masteryScore", 0.61)),
-                "trend", List.of(
-                        Map.of("week", "2026-W48", "score", 71.0),
-                        Map.of("week", "2026-W49", "score", 74.5),
-                        Map.of("week", "2026-W50", "score", 76.5)),
-                "note", "self".equals(scope) ? "个人学情数据" : "班级维度数据已脱敏"));
+
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("courseId", String.valueOf(courseId));
+        out.put("scope", scope);
+
+        if ("class".equals(scope) || studentId == null || studentId.isBlank()) {
+            var cs = statsService.forCourse(courseId);
+            out.put("avg", cs.avgScore());
+            out.put("studentCount", cs.studentCount());
+            out.put("weakPoints", cs.weakPoints());
+            out.put("trend", cs.trend());
+            out.put("students", cs.students().stream().map(this::studentView).toList());
+            out.put("note", cs.note());
+            return ApiResponse.ok(out);
+        }
+
+        Long sid;
+        try {
+            sid = Long.parseLong(studentId.trim());
+        } catch (NumberFormatException e) {
+            return ApiResponse.fail(ApiResponse.ErrorCode.INVALID_ARGUMENT,
+                    "studentId 必须是数字，收到 " + studentId);
+        }
+
+        var ss = statsService.forStudent(sid, courseId, null);
+        out.put("avg", ss.score());
+        out.put("knowledgePoints", ss.knowledgePoints());
+        out.put("reviewedPoints", ss.reviewedPoints());
+        out.put("quizAccuracy", ss.quizAccuracy());
+        out.put("quizTotal", ss.quizTotal());
+        out.put("wrongTotal", ss.wrongTotal());
+        out.put("weakPoints", ss.weakPoints());
+        // trend 仍然留空数组而不是删掉字段：Agent 的工具有读这个键的逻辑，
+        // 删字段会让 Python 侧 KeyError，空数组能被安全地讲成"暂无趋势数据"
+        out.put("trend", List.of());
+        out.put("note", ss.note());
+        return ApiResponse.ok(out);
+    }
+
+    /** 学生视图：字段名与前端 camelCase 对齐，不再二次映射。 */
+    private Map<String, Object> studentView(com.zhidu.service.stats.LearningStatsService.StudentStats s) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("studentId", s.studentId());
+        m.put("name", s.studentName());
+        m.put("score", s.score());
+        m.put("knowledgePoints", s.knowledgePoints());
+        m.put("reviewedPoints", s.reviewedPoints());
+        m.put("quizAccuracy", s.quizAccuracy());
+        m.put("quizTotal", s.quizTotal());
+        m.put("wrongTotal", s.wrongTotal());
+        m.put("weakPoints", s.weakPoints());
+        m.put("note", s.note());
+        return m;
     }
 
     // POST /internal/v1/review-plans 已由 InternalReviewController 真实实现。

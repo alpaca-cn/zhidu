@@ -55,6 +55,15 @@ const router = createRouter({
       component: () => import('@/views/mistake/index.vue'),
       meta: { owner: 'M3', title: '错题本与掌握度' },
     },
+    {
+      path: '/stats',
+      name: 'stats',
+      component: () => import('@/views/stats/index.vue'),
+      // 页面内部按角色决定展示：学生进来会看到"学情只对教师开放"的说明。
+      // 不在路由层拦，是因为"是不是教师"要按课程判断，而路由守卫拿不到
+      // 课程上下文——真正的拦截在 CourseController.stats（requireCourseTeacher）。
+      meta: { title: '班级学情' },
+    },
   ],
 })
 

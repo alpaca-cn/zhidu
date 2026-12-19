@@ -30,6 +30,11 @@ import com.zhidu.service.course.CourseService;
  * GET  /api/v1/courses/{id}            课程详情
  * POST /api/v1/courses/{id}/members    加入 / 添加成员
  * GET  /api/v1/courses/{id}/members    成员列表
+ * GET  /api/v1/courses/{id}/access     权限自检
+ * GET  /api/v1/courses/{id}/stats      班级学情（教师）
+ * PATCH /api/v1/courses/{id}           改名 / 改学期 / 改描述
+ * DELETE /api/v1/courses/{id}?force=   删课
+ * DELETE /api/v1/courses/{id}/members/{userId|me}  移除成员 / 自己退课
  * </pre>
  *
  * <p>"加入课程"是向成员集合添加一个成员，所以是
@@ -42,10 +47,14 @@ public class CourseController {
 
     private final CourseService courseService;
     private final AuthzService authzService;
+    private final com.zhidu.service.stats.LearningStatsService statsService;
 
-    public CourseController(CourseService courseService, AuthzService authzService) {
+    public CourseController(CourseService courseService,
+                            AuthzService authzService,
+                            com.zhidu.service.stats.LearningStatsService statsService) {
         this.courseService = courseService;
         this.authzService = authzService;
+        this.statsService = statsService;
     }
 
     /** 我的课程。教师=我教的，学生=我加入的。 */
@@ -255,6 +264,52 @@ public class CourseController {
                 "member", member,
                 "teacher", teacher || me.isAdmin(),
                 "canManageMaterials", teacher || me.isAdmin()));
+    }
+
+    /**
+     * 班级学情（教师端页面用）。
+     *
+     * <p><b>与 {@code /internal/v1/.../stats} 的区别</b>：那个是给 Python Agent
+     * 用的内网接口，走 {@code X-Internal-Token}；这个是给<b>浏览器</b>用的，
+     * 走 JWT，所以必须校验"你是不是这门课的老师"——学情是别人的学习数据，
+     * 普通学生不能看全班的。
+     *
+     * <p>老师看自己教的课、ADMIN 看任何课。
+     */
+    @GetMapping("/{id}/stats")
+    public ApiResponse<Map<String, Object>> stats(@PathVariable Long id) {
+        CurrentUser.Principal me = CurrentUser.require();
+        // ADMIN 放行；其余必须是这门课的教师
+        if (!me.isAdmin()) {
+            authzService.requireCourseTeacher(id, me);
+        }
+
+        var cs = statsService.forCourse(id);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("courseId", id);
+        out.put("studentCount", cs.studentCount());
+        out.put("avgScore", cs.avgScore());
+        out.put("weakPoints", cs.weakPoints());
+        out.put("note", cs.note());
+
+        List<Map<String, Object>> rows = new ArrayList<>(cs.students().size());
+        for (var s : cs.students()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("studentId", s.studentId());
+            row.put("name", s.studentName());
+            row.put("score", s.score());
+            row.put("knowledgePoints", s.knowledgePoints());
+            row.put("reviewedPoints", s.reviewedPoints());
+            row.put("quizAccuracy", s.quizAccuracy());
+            row.put("quizTotal", s.quizTotal());
+            row.put("wrongTotal", s.wrongTotal());
+            row.put("weakPoints", s.weakPoints());
+            row.put("note", s.note());
+            rows.add(row);
+        }
+        out.put("students", rows);
+        return ApiResponse.ok(out);
     }
 
     private static String str(Object o) {

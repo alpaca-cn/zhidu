@@ -237,6 +237,54 @@ export async function removeMember(courseId: number, userId?: number): Promise<v
   await request(`/courses/${courseId}/members/${target}`, { method: 'DELETE' })
 }
 
+// ---------------- 学情（教师端） ----------------
+
+export interface WeakPoint {
+  knowledgePoint: string
+  /** 0–1 的展示掌握度：自评归一后按错题次数打折 */
+  masteryScore: number
+  /** 0–1 的原始自评（未打折），用于对照 */
+  selfMastery?: number
+  wrongCount?: number
+  studentCount?: number
+}
+
+export interface StudentStats {
+  studentId: number
+  name: string
+  /** 0–100 综合分 */
+  score: number
+  knowledgePoints: number
+  reviewedPoints: number
+  /** 0–1；没答过题时为 null */
+  quizAccuracy: number | null
+  quizTotal: number
+  wrongTotal: number
+  weakPoints: WeakPoint[]
+  note: string
+}
+
+export interface CourseStats {
+  courseId: number
+  studentCount: number
+  /** 没有学情数据时为 null（不是 0） */
+  avgScore: number | null
+  weakPoints: WeakPoint[]
+  students: StudentStats[]
+  note: string
+}
+
+/**
+ * 班级学情。仅课程教师 / 管理员可读——学情是别人的学习数据。
+ *
+ * 分数不是 mastery 平均值：mastery 是 0–3 自评，
+ * 后端按「自评 0.3 + 答题正确率 0.5 + 错题密度 0.2」加权，
+ * 并在 note 里说明依据。
+ */
+export async function getCourseStats(courseId: number): Promise<CourseStats> {
+  return request<CourseStats>(`/courses/${courseId}/stats`)
+}
+
 // ---------------- 文档 ----------------
 
 export interface DocumentItem {
