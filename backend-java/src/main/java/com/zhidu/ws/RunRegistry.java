@@ -70,8 +70,26 @@ public class RunRegistry {
 
     /** 订阅一个 run。 */
     public void subscribe(String runId, WebSocketSession session) {
-        subscribers.computeIfAbsent(runId, k -> new CopyOnWriteArrayList<>()).add(session);
-        log.debug("会话 {} 订阅 run {}", session.getId(), runId);
+        // 幂等登记。
+        //
+        // 坑（2026-12-19 抓到的）：`afterConnectionEstablished` 里先显式调了一次
+        // `subscribe(runId, session)`，紧接着 `resume(runId, 0, session)` 内部又调了一次。
+        // 两次 add 之后同一个 session 在订阅表里出现两份，`broadcast` 就把它发两遍——
+        // 实测一次回答的 111 个 seq 收到 222 帧，正文每句都重复：
+        // "**死锁的**" 变成 "**死锁的****死锁的**"。
+        //
+        // 前端的 `frame.seq <= lastSeq` 去重挡不住这种重复：两条推送交错到达时
+        // seq 是递增的（111,111,112,112...），第二条 111 到达时 lastSeq 已经是 111，
+        // 但紧接着的 112 又抬高了 lastSeq，于是重复内容一路漏到界面上。
+        //
+        // 修在 subscribe 而不是改调用方：只要它是"登记成员"的语义，就必须幂等，
+        // 否则每加一个新调用点就会重新踩一遍。
+        List<WebSocketSession> list =
+                subscribers.computeIfAbsent(runId, k -> new CopyOnWriteArrayList<>());
+        if (!list.contains(session)) {
+            list.add(session);
+            log.debug("会话 {} 订阅 run {}", session.getId(), runId);
+        }
     }
 
     /** 取消订阅。 */

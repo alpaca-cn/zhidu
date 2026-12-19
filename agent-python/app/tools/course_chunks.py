@@ -48,7 +48,20 @@ async def get_course_chunks(args: dict[str, Any], ctx: ToolContext) -> ToolResul
     except upstream.UpstreamError as e:
         return ToolResult(ok=False, error=str(e), summary="课程原文接口暂不可用")
 
-    chunks = data.get("chunks", [])
+    # 字段名以 Java 实际返回为准：`items`。
+    #
+    # 坑（2026-12-19 发现）：这里原本读的是 `data.get("chunks")`，而 Java 侧
+    # `InternalLearningController.chunks` 返回的键是 `items`。两边都"看起来合理"，
+    # 没有任何报错——工具照常返回 ok=True，只是 summary 写着「取到 0 段原文」。
+    #
+    # 后果不是报错而是**静默降级**：模型拿不到任何原文，于是只能凭检索到的
+    # 两三个片段硬答，或者干脆说"资料里没有"。这类 bug 比抛异常难查得多，
+    # 因为链路上每一层都返回了 200。
+    #
+    # 所以这里同时兼容两个键：真出问题时至少不会又变成 0 条。
+    chunks = data.get("items")
+    if chunks is None:
+        chunks = data.get("chunks", [])
     truncated = data.get("truncated", len(chunks) >= limit)
 
     return ToolResult(
