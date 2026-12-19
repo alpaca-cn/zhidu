@@ -377,7 +377,14 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   font-size: 14px;
   font-weight: 550;
   text-decoration: none;
-  transition: background 0.16s, color 0.16s, box-shadow 0.16s, border-color 0.16s;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s, border-color 0.16s,
+    transform 0.12s;
+}
+
+/* 按下时轻微内收：配合内容区入场，让"点了确实生效"这件事有触感。
+   只动 transform，不动尺寸——改宽高会触发重排，六个导航项一起抖。 */
+.nav-item:active {
+  transform: scale(0.985);
 }
 
 .nav-item svg {
@@ -492,6 +499,55 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   min-width: 0;
   min-height: 100vh;
   margin-left: 268px;
+  /* 页面切换入场：只淡入 + 轻微上浮，不做位移滑动 */
+  animation: content-enter 0.26s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/*
+ * 为什么动画放在 .content 而不是路由出口的 <Transition>
+ *
+ * 每个页面各自渲染一次 <AppShell>（在 views 下每个页面的 index.vue 里
+ * 都能搜到），也就是说切换路由时整个外壳都在重建。把 Transition 加在
+ * App.vue 的 <router-view> 上，淡出淡入的是**整个 shell**——侧栏会跟着
+ * 闪一下，比不加动画更难看。
+ *
+ * 只让 .content 动，侧栏就是静止的，视觉上"内容换了、框架没动"，
+ * 这也是导航类界面该有的感觉。
+ *
+ * 为什么用 both 而不是 forwards：动画结束后保留最终状态，
+ * 避免某些浏览器在动画结束的瞬间回跳一帧（内容闪一下）。
+ */
+@keyframes content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * chat 页是固定高、内部滚动的布局（.shell.fill .content 用了 overflow:hidden），
+ * transform 会让它产生新的包含块，滚动容器的高度计算可能出偏差。
+ * 所以固定高布局只淡入、不位移。
+ *
+ * 注意：这条必须和下面 .shell.fill .content 的尺寸规则合在一起看。
+ * 分成两条写也合法（CSS 会合并声明），但后来者若只改一条很容易把
+ * animation-name 覆盖掉——这里显式指明只覆盖动画名，尺寸规则留在下面。
+ */
+.shell.fill .content {
+  animation-name: content-fade;
+}
+
+@keyframes content-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .shell.fill {
