@@ -58,6 +58,25 @@ async def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         raise UpstreamError(f"请求 {url} 失败: {e}") from e
 
 
+async def patch(path: str, body: dict[str, Any]) -> dict[str, Any]:
+    """PATCH 内网接口，返回解包后的 data。
+
+    批改走 PATCH 而不是 PUT：只写"分数"这一个子属性，
+    不回传 student 的 content——教师浏览器不该成为改动学生原文的通道。
+    """
+    url = f"{JAVA_BASE_URL}{path}"
+    headers = {**_headers(), "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            resp = await client.patch(url, json=body, headers=headers)
+            if resp.status_code != 200:
+                raise UpstreamError(f"HTTP {resp.status_code}: {resp.text[:300]}")
+            return _unwrap(resp.json())
+    except httpx.HTTPError as e:
+        raise UpstreamError(f"请求 {url} 失败: {e}") from e
+
+
+
 def _unwrap(payload: Any) -> dict[str, Any]:
     """拆掉 ApiResponse 信封，返回 data。
 

@@ -56,6 +56,12 @@ const router = createRouter({
       meta: { owner: 'M3', title: '错题本与掌握度' },
     },
     {
+      path: '/assignment',
+      name: 'assignment',
+      component: () => import('@/views/assignment/index.vue'),
+      meta: { title: '作业' },
+    },
+    {
       path: '/stats',
       name: 'stats',
       component: () => import('@/views/stats/index.vue'),

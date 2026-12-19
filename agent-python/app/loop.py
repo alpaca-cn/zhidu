@@ -669,4 +669,6 @@ class AgentLoop:
             "create_review_plan": "正在生成复习计划",
             "generate_quiz": "正在出题",
             "update_mastery": "正在记录掌握度",
+            "list_assignment_submissions": "正在读取待批改作业",
+            "write_draft_score": "正在写参考评分",
         }.get(tool_name, f"正在执行 {tool_name}")

@@ -15,7 +15,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { cachedUser, logout } from '@/api/auth'
 
-type NavKey = 'kb' | 'chat' | 'review' | 'mistake' | 'stats'
+type NavKey = 'kb' | 'chat' | 'review' | 'mistake' | 'assignment' | 'stats'
 
 const props = defineProps<{
   /** 当前页面对应的导航项 */
@@ -52,6 +52,7 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   { key: 'chat', to: '/chat', label: '问答', hint: '带原文页码的问答' },
   { key: 'review', to: '/review', label: '复习', hint: '考点与逐日计划' },
   { key: 'mistake', to: '/mistake', label: '错题本', hint: '待攻克知识点' },
+  { key: 'assignment', to: '/assignment', label: '作业', hint: '发布、提交与批改' },
   { key: 'stats', to: '/stats', label: '学情', hint: '班级进度与薄弱点' },
 ]
 </script>

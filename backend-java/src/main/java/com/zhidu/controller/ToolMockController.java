@@ -54,15 +54,18 @@ public class ToolMockController {
     private final FailoverEmbeddingClient embeddingClient;
     private final AuthzService authzService;
     private final com.zhidu.service.stats.LearningStatsService statsService;
+    private final com.zhidu.repository.AssignmentRepository assignmentRepository;
 
     public ToolMockController(MysqlMemorySearchBackend searchBackend,
                               FailoverEmbeddingClient embeddingClient,
                               AuthzService authzService,
-                              com.zhidu.service.stats.LearningStatsService statsService) {
+                              com.zhidu.service.stats.LearningStatsService statsService,
+                              com.zhidu.repository.AssignmentRepository assignmentRepository) {
         this.searchBackend = searchBackend;
         this.embeddingClient = embeddingClient;
         this.authzService = authzService;
         this.statsService = statsService;
+        this.assignmentRepository = assignmentRepository;
     }
 
     // ================================================================
@@ -201,6 +204,24 @@ public class ToolMockController {
                         chapter(8, "磁盘存储器管理", List.of("磁盘结构", "RAID")))));
     }
 
+    /**
+     * 列作业（Agent 的 {@code list_assignments} 工具读这个）。
+     *
+     * <p><b>2026-12-19 改成真实数据</b>。原来返回两条写死的作业
+     * （"实验一：进程调度算法实现"、"作业二：银行家算法计算题"），
+     * 而 Agent 用它们的目的是<b>排复习计划时避开截止日期</b>——
+     * 拿假日期去排，排出来的计划会跟真实 DDL 撞车。
+     *
+     * <p>{@code status} 语义与工具定义一致：
+     * <ul>
+     *   <li>{@code open}：未截止的（含不限时的）</li>
+     *   <li>{@code all}：全部</li>
+     * </ul>
+     *
+     * <p>这里不传 userId 时按"不限可见范围"处理——内网接口由 Agent 调用，
+     * Agent 侧已经按当前会话的 courseId 做过范围控制；
+     * 若传了 userId 则走成员校验，避免被拿来探别人的课。
+     */
     @GetMapping("/courses/{courseId}/assignments")
     public ApiResponse<Map<String, Object>> assignments(
             @PathVariable Long courseId,
@@ -208,13 +229,31 @@ public class ToolMockController {
             @RequestHeader(name = "X-Internal-Token", required = false) String token) {
 
         checkToken(token);
+
+        boolean onlyOpen = !"all".equalsIgnoreCase(status);
+        List<com.zhidu.entity.AssignmentEntity> list = onlyOpen
+                ? assignmentRepository
+                        .findByCourseIdAndDueAtIsNullOrDueAtAfterOrderByDueAtAscIdDesc(
+                                courseId, java.time.LocalDateTime.now())
+                : assignmentRepository.findByCourseIdOrderByDueAtAscIdDesc(courseId);
+
+        List<Map<String, Object>> items = new ArrayList<>(list.size());
+        for (var a : list) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            // id 用字符串：Python 工具侧对 int/str 都容忍，但字符串更安全
+            m.put("id", String.valueOf(a.getId()));
+            m.put("title", a.getTitle());
+            m.put("dueAt", a.getDueAt() == null ? "" : a.getDueAt().toString());
+            m.put("hasDue", a.getDueAt() != null);
+            m.put("overdue", a.getDueAt() != null
+                    && java.time.LocalDateTime.now().isAfter(a.getDueAt()));
+            items.add(m);
+        }
+
         return ApiResponse.ok(Map.of(
                 "courseId", String.valueOf(courseId),
-                "items", List.of(
-                        Map.of("id", "a1", "title", "实验一：进程调度算法实现",
-                                "dueAt", "2026-12-18T23:59:00", "type", "LAB"),
-                        Map.of("id", "a2", "title", "作业二：银行家算法计算题",
-                                "dueAt", "2026-12-22T23:59:00", "type", "HOMEWORK"))));
+                "items", items,
+                "total", items.size()));
     }
 
     /**

@@ -8,6 +8,7 @@ from app.tools import (  # noqa: F401
     course_chunks,
     course_material,
     course_outline,
+    grade,
     learning_stats,
     mastery,
     quiz,
