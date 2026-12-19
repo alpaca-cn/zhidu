@@ -154,10 +154,10 @@ services:
       timeout: 3s
       retries: 5
 
-  volumes:
-    mysql-data:
-    redis-data:
-    java-files:
+volumes:
+  mysql-data:
+  redis-data:
+  java-files:
 
 # 网络/卷名由顶部的 name: zhidu-slim 决定 → zhidu-slim_default / zhidu-slim_mysql-data，
 # 不会跟本地脚本的 scripts_* 撞上。
