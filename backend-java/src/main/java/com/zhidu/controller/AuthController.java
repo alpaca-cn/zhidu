@@ -189,6 +189,26 @@ public class AuthController {
     }
 
     /**
+     * 修改自己的密码。
+     *
+     * <pre>POST /api/v1/auth/password  {"oldPassword":"...","newPassword":"..."}</pre>
+     *
+     * <p><b>为什么这条不能再靠 SQL</b>（2026-12-19 补）：上线检查清单里
+     * 「种子账号密码已改」一直是人工卡点——没有接口时只能手算 BCrypt 哈希
+     * 再 {@code UPDATE users SET password=...}，操作的人要装 htpasswd、
+     * 要小心引号转义，一步错就把账号锁死。有接口之后这件事变成点两下。
+     *
+     * <p>必须验旧密码：token 若被复制走，只验 token 就能改密，
+     * 等于把账号永久交出去。
+     */
+    @PostMapping("/password")
+    public ApiResponse<Map<String, Object>> changePassword(@RequestBody Map<String, String> body) {
+        CurrentUser.Principal me = CurrentUser.require();
+        authService.changePassword(me.userId(), body.get("oldPassword"), body.get("newPassword"));
+        return ApiResponse.ok(Map.of("ok", true));
+    }
+
+    /**
      * 退出登录：让当前 token 立即失效。
      *
      * <p>前端调这个接口之后才删本地凭证。<b>顺序很重要</b>：先删本地再调接口，

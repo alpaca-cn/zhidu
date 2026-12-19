@@ -29,10 +29,13 @@ import {
   listFolders,
   listMembers,
   addMember,
+  deleteCourse,
   parentPathOf,
   previewDocument,
+  removeMember,
   revectorize,
   selfIdOf,
+  updateCourse,
   updateFolder,
   uploadDocument,
   type CourseBrief,
@@ -150,6 +153,155 @@ const memberError = ref('')
 const newMemberName = ref('')
 const newMemberRole = ref<'TEACHER' | 'STUDENT'>('STUDENT')
 const addingMember = ref(false)
+
+/** 正在移除的成员 id（同一时刻只允许一个，避免连点）。 */
+const removingMember = ref<number | null>(null)
+
+/**
+ * 这个成员能不能被当前用户移除。
+ *
+ * 三条规则和后台一致，这里只用来决定按不按钮：
+ *   - 教师可以移除学生
+ *   - 教师不能移除其他教师（平级无管辖权），管理员可以
+ *   - 教师不能移除自己（会让自己教的课失去唯一教师）
+ */
+function canRemoveMember(m: CourseMember): boolean {
+  if (!canManage.value) return false
+  if (m.role === 'TEACHER' && me.value?.role !== 'ADMIN') return false
+  if (me.value && m.userId === me.value.id) return false
+  return true
+}
+
+async function askRemoveMember(m: CourseMember): Promise<void> {
+  const yes = window.confirm(`把「${m.name}」移出这门课？\n\nTA 将不再能看到课程资料。`)
+  if (!yes) return
+
+  const cid = courseId.value
+  if (!cid) return
+
+  removingMember.value = m.userId
+  memberError.value = ''
+  try {
+    await removeMember(cid, m.userId)
+    members.value = members.value.filter((x) => x.userId !== m.userId)
+    notice.value = `已移除「${m.name}」`
+    // 只刷新课程详情（成员数变了），不重载文件夹树和文档列表——
+    // 后者会闪一下并丢掉当前选中的文件夹
+    courseDetail.value = await getCourse(cid).catch(() => courseDetail.value)
+  } catch (e) {
+    memberError.value = errorText(e)
+  } finally {
+    removingMember.value = null
+  }
+}
+
+// ---------------- 课程设置（改名 / 删课） ----------------
+/**
+ * 课程设置面板。
+ *
+ * 为什么单独做（2026-12-19 补）：原先课程建好后名字就再也改不了，
+ * 建课时打错一个字只能重新建课、重新上传资料——
+ * 而资料解析要跑 OCR，可能要好几分钟。
+ */
+const showCourseSettings = ref(false)
+const settingsForm = ref({ name: '', term: '', description: '' })
+const savingSettings = ref(false)
+const settingsError = ref('')
+const deletingCourse = ref(false)
+/** 删课时是否连资料一起删。默认 false——有意让用户多想一步。 */
+const forceDelete = ref(false)
+
+function openCourseSettings(): void {
+  const d = courseDetail.value
+  if (!d) return
+  settingsForm.value = {
+    name: d.name || '',
+    term: d.term || '',
+    description: d.description || '',
+  }
+  settingsError.value = ''
+  forceDelete.value = false
+  showCourseSettings.value = true
+}
+
+function closeCourseSettings(): void {
+  showCourseSettings.value = false
+  settingsError.value = ''
+}
+
+async function submitCourseSettings(): Promise<void> {
+  const cid = courseId.value
+  if (!cid) return
+  const name = settingsForm.value.name.trim()
+  if (!name) {
+    settingsError.value = '课程名不能为空'
+    return
+  }
+
+  savingSettings.value = true
+  settingsError.value = ''
+  try {
+    await updateCourse(cid, {
+      name,
+      term: settingsForm.value.term,
+      description: settingsForm.value.description,
+    })
+    courseDetail.value = await getCourse(cid).catch(() => courseDetail.value)
+    // 课程名变了，左上角下拉也要跟着更新
+    const hit = courses.value.find((c) => c.id === cid)
+    if (hit) hit.name = name
+    notice.value = '课程信息已更新'
+    showCourseSettings.value = false
+  } catch (e) {
+    settingsError.value = errorText(e)
+  } finally {
+    savingSettings.value = false
+  }
+}
+
+async function askDeleteCourse(): Promise<void> {
+  const cid = courseId.value
+  if (!cid) return
+  const name = courseDetail.value?.name || '这门课'
+
+  const extra = forceDelete.value
+    ? `\n\n资料会一起删除，且不可恢复。`
+    : ''
+  if (!window.confirm(`删除「${name}」？${extra}\n\n所有成员将不再能访问这门课。`)) return
+
+  deletingCourse.value = true
+  settingsError.value = ''
+  try {
+    await deleteCourse(cid, forceDelete.value)
+    showCourseSettings.value = false
+    courses.value = courses.value.filter((c) => c.id !== cid)
+    // 切到剩下的第一门课（没有就清空，页面会回到空态）
+    courseId.value = courses.value.length ? courses.value[0].id : null
+    if (courseId.value) {
+      localStorage.setItem('zhidu_course_id', String(courseId.value))
+    } else {
+      localStorage.removeItem('zhidu_course_id')
+    }
+    notice.value = `已删除「${name}」`
+    if (courseId.value) {
+      await loadCourseData()
+    } else {
+      // 没有剩下的课了，清干净回到空态（否则会残留上一门课的树和文档）
+      folders.value = []
+      documents.value = []
+      documentsByFolder.value = {}
+      courseDetail.value = null
+      currentFolderId.value = null
+      showMembers.value = false
+      stopPoll()
+    }
+  } catch (e) {
+    // 后端在课程里还有资料时返回 409，错误信息里带份数，直接显示
+    settingsError.value = errorText(e)
+  } finally {
+    deletingCourse.value = false
+  }
+}
 
 // ---------------- 新建课程 ----------------
 const showCourseForm = ref(false)
@@ -848,7 +1000,68 @@ onBeforeUnmount(() => {
         >
           成员 {{ courseDetail?.memberCount ?? '' }}
         </button>
+        <button
+          v-if="canManage"
+          type="button"
+          class="btn tiny"
+          title="改课程名 / 描述 / 学期，或删掉这门课"
+          @click="openCourseSettings"
+        >
+          课程设置
+        </button>
       </div>
+
+      <!-- 课程设置（教师）：改名 / 改学期 / 改描述 / 删课 -->
+      <section v-if="showCourseSettings" class="members-panel settings-panel">
+        <header class="members-head">
+          <h2>课程设置</h2>
+          <button type="button" class="btn tiny" @click="closeCourseSettings">关闭</button>
+        </header>
+
+        <p v-if="settingsError" class="msg error" role="alert">{{ settingsError }}</p>
+
+        <form class="settings-form" @submit.prevent="submitCourseSettings">
+          <label>
+            <span>课程名</span>
+            <input v-model="settingsForm.name" type="text" :disabled="savingSettings" />
+          </label>
+          <label>
+            <span>学期</span>
+            <input v-model="settingsForm.term" type="text" :disabled="savingSettings" />
+          </label>
+          <label class="wide">
+            <span>课程描述</span>
+            <textarea v-model="settingsForm.description" rows="2" :disabled="savingSettings" />
+          </label>
+          <button type="submit" class="btn primary" :disabled="savingSettings">
+            {{ savingSettings ? '保存中…' : '保存修改' }}
+          </button>
+        </form>
+
+        <div class="danger-zone">
+          <div class="danger-text">
+            <strong>删除课程</strong>
+            <p>
+              不可恢复。课程下还有资料时会被拒绝——请先删资料，
+              或勾选下面的"连同资料一起删"。
+            </p>
+          </div>
+          <div class="danger-actions">
+            <label v-if="(courseDetail?.documentCount ?? 0) > 0" class="force-pick">
+              <input v-model="forceDelete" type="checkbox" />
+              <span>连同 {{ courseDetail?.documentCount }} 份资料一起删</span>
+            </label>
+            <button
+              type="button"
+              class="btn tiny danger"
+              :disabled="deletingCourse"
+              @click="askDeleteCourse"
+            >
+              {{ deletingCourse ? '删除中…' : '删除这门课' }}
+            </button>
+          </div>
+        </div>
+      </section>
 
       <p v-if="errorMsg" class="msg error" role="alert">{{ errorMsg }}</p>
       <p v-if="notice" class="msg ok">{{ notice }}</p>
@@ -868,6 +1081,20 @@ onBeforeUnmount(() => {
             <span class="member-role" :class="m.role.toLowerCase()">
               {{ m.role === 'TEACHER' ? '教师' : '学生' }}
             </span>
+            <!--
+              教师可以移除学生；自己那一行只有教师看不到移除按钮
+              （教师不能退出自己教的课，后端也会拒，这里不显示避免误导）
+            -->
+            <button
+              v-if="canRemoveMember(m)"
+              type="button"
+              class="member-del"
+              :disabled="removingMember === m.userId"
+              :title="`移除 ${m.name}`"
+              @click="askRemoveMember(m)"
+            >
+              {{ removingMember === m.userId ? '…' : '移除' }}
+            </button>
           </li>
           <li v-if="!members.length" class="members-hint">还没有成员</li>
         </ul>
@@ -1685,6 +1912,145 @@ onBeforeUnmount(() => {
 .member-role.teacher {
   background: var(--accent-100);
   color: var(--accent-700);
+}
+
+/* 移除成员：默认低调，hover 才显红——避免在一排人头里抢注意力 */
+.member-del {
+  margin-left: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.member-del:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.member-del:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- 课程设置 ---------- */
+.settings-panel {
+  border-color: color-mix(in srgb, var(--accent-500) 20%, var(--line));
+}
+
+.settings-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.settings-form label.wide {
+  grid-column: 1 / -1;
+}
+
+.settings-form input,
+.settings-form textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.settings-form input:focus,
+.settings-form textarea:focus {
+  outline: none;
+  border-color: var(--accent-400);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 12%, transparent);
+}
+
+.settings-form button[type='submit'] {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* 危险区：视觉上明确隔开，让人知道这块和其它表单不一样 */
+.danger-zone {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--line));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--danger) 4%, var(--surface));
+}
+
+.danger-text strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.danger-text p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+  max-width: 46ch;
+}
+
+.danger-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.force-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  max-width: 20ch;
+  line-height: 1.4;
+}
+
+.btn.danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
+@media (max-width: 720px) {
+  .settings-form {
+    grid-template-columns: 1fr;
+  }
+  .danger-zone {
+    flex-direction: column;
+  }
+  .danger-actions {
+    align-items: flex-start;
+    width: 100%;
+  }
 }
 
 .members-hint {

@@ -203,6 +203,40 @@ export async function checkAccess(
   return request(`/courses/${courseId}/access`)
 }
 
+/**
+ * 改课程名 / 描述 / 学期（教师）。
+ *
+ * 只传要改的字段：后端按「null = 不修改」处理，
+ * 所以改名字时不要把没填的学期一起发过去，否则会被清空。
+ */
+export async function updateCourse(
+  courseId: number,
+  patch: { name?: string; description?: string; term?: string },
+): Promise<{ id: number; name: string; term: string; description: string }> {
+  return request(`/courses/${courseId}`, { method: 'PATCH', body: patch })
+}
+
+/**
+ * 删课程（教师）。
+ *
+ * force=false 时课程里还有资料会被后端拒绝（409），
+ * 错误信息里带资料份数——这是有意的摩擦，删课不可逆。
+ */
+export async function deleteCourse(courseId: number, force = false): Promise<void> {
+  await request(`/courses/${courseId}`, { method: 'DELETE', query: { force } })
+}
+
+/**
+ * 移除成员 / 退课。
+ *
+ * 不传 userId 表示自己退课（走后端的 `/members/me`）；
+ * 传了就是教师踢人。教师不能退出自己教的课，后端会拒。
+ */
+export async function removeMember(courseId: number, userId?: number): Promise<void> {
+  const target = userId === undefined ? 'me' : String(userId)
+  await request(`/courses/${courseId}/members/${target}`, { method: 'DELETE' })
+}
+
 // ---------------- 文档 ----------------
 
 export interface DocumentItem {

@@ -5,11 +5,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.zhidu.common.ApiResponse;
@@ -157,6 +160,68 @@ public class CourseController {
                 "name", joined.getName()));
     }
 
+    /**
+     * 修改课程元信息（教师 / 管理员）。
+     *
+     * <pre>PATCH /api/v1/courses/{id}  {"name":"...","description":"...","term":"..."}</pre>
+     *
+     * <p>用 PATCH 而不是 PUT：只改传上来的字段，没传的保持原样。
+     * 用 PUT 的话语义上要求传全量，前端漏传一个字段就会被当成"清空"。
+     */
+    @PatchMapping("/{id}")
+    public ApiResponse<Map<String, Object>> update(@PathVariable Long id,
+                                                   @RequestBody Map<String, Object> body) {
+        CurrentUser.Principal me = CurrentUser.require();
+        CourseEntity c = courseService.update(
+                id, str(body.get("name")), str(body.get("description")), str(body.get("term")), me);
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("name", c.getName());
+        m.put("code", c.getCode());
+        m.put("term", c.getTerm());
+        m.put("description", c.getDescription());
+        return ApiResponse.ok(m);
+    }
+
+    /**
+     * 删除课程（教师 / 管理员）。
+     *
+     * <pre>DELETE /api/v1/courses/{id}?force=false</pre>
+     *
+     * <p>课程下还有资料时默认拒绝（{@code force=false}）。
+     * 这是有意的摩擦：删课不可逆，而"课程里还有 12 份资料"
+     * 这种提示能拦住大部分误操作。
+     */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Map<String, Object>> delete(@PathVariable Long id,
+                                                   @RequestParam(defaultValue = "false") boolean force) {
+        CurrentUser.Principal me = CurrentUser.require();
+        String name = courseService.delete(id, force, me);
+        return ApiResponse.ok(Map.of("ok", true, "name", name));
+    }
+
+    /**
+     * 移除成员 / 退课。
+     *
+     * <pre>
+     * DELETE /api/v1/courses/{id}/members/{userId}   教师踢人
+     * DELETE /api/v1/courses/{id}/members/me         自己退课
+     * </pre>
+     *
+     * <p>{@code me} 是字面量路径，Spring 会优先匹配它而不是
+     * {@code /{userId}}；但它没法直接转成 Long，所以这里单独收一个
+     * 字符串参数再自己判。
+     */
+    @DeleteMapping("/{id}/members/{target}")
+    public ApiResponse<Map<String, Object>> removeMember(@PathVariable Long id,
+                                                         @PathVariable String target) {
+        CurrentUser.Principal me = CurrentUser.require();
+        Long targetUserId = "me".equalsIgnoreCase(target) ? me.userId() : parseId(target);
+        String name = courseService.removeMember(id, targetUserId, me);
+        return ApiResponse.ok(Map.of("ok", true, "name", name));
+    }
+
     /** 成员列表。 */
     @GetMapping("/{id}/members")
     public ApiResponse<Map<String, Object>> members(@PathVariable Long id) {
@@ -194,5 +259,14 @@ public class CourseController {
 
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
+    }
+
+    /** 路径参数里的用户 id：非数字时给 400 而不是 500。 */
+    private static Long parseId(String raw) {
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("用户 ID 格式不正确: " + raw);
+        }
     }
 }

@@ -94,6 +94,22 @@ export function isLoggedIn(): boolean {
 }
 
 /**
+ * 修改自己的密码。
+ *
+ * 必须验旧密码：token 若被别人拿到，只验 token 就能改密等于把账号交出去。
+ *
+ * 改密成功后**不自动登出**——用户可能还有别的设备在线，强制全部下线体验很差。
+ * 但本机的 token 仍然有效，所以调用方如果希望更彻底，
+ * 可以在成功后自己调一次 {@link logout} 再跳登录页。
+ */
+export async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+  await request('/auth/password', {
+    method: 'POST',
+    body: { oldPassword, newPassword },
+  })
+}
+
+/**
  * 退出登录。
  *
  * <p><b>必须先调接口再删本地 token</b>：服务端靠 Authorization 头里的

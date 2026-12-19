@@ -43,6 +43,9 @@ public class AuthService {
     private static final String TIMING_DUMMY_HASH =
             "$2a$10$7EqJtq98hPqEX7fNZaFWoO1dxfL4YtLqWQr0VZBqXKxzzzzzzzzzz";
 
+    /** 密码最短长度。注册与改密共用同一个口径，避免两处不一致。 */
+    private static final int MIN_PASSWORD_LENGTH = 6;
+
     private final UserRepository userRepository;
     private final PasswordService passwordService;
     private final JwtService jwtService;
@@ -81,8 +84,8 @@ public class AuthService {
         if (name.isEmpty()) {
             throw new IllegalArgumentException("用户名不能为空");
         }
-        if (rawPassword == null || rawPassword.length() < 6) {
-            throw new IllegalArgumentException("密码至少 6 位");
+        if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("密码至少 " + MIN_PASSWORD_LENGTH + " 位");
         }
         if (userRepository.existsByUsername(name)) {
             throw new ConflictException("用户名已被占用: " + name);
@@ -140,6 +143,47 @@ public class AuthService {
                 u.getId(), u.getUsername(), u.getRole().name(), u.getRealName());
         log.info("登录成功 id={} username={} role={}", u.getId(), u.getUsername(), u.getRole());
         return new LoginResult(token, jwtService.ttlSeconds(), UserView.of(u));
+    }
+
+    /**
+     * 修改自己的密码（2026-12-19 补）。
+     *
+     * <p><b>为什么必须验旧密码</b>：token 被复制走后，攻击者能调这个接口。
+     * 只验 token 就改密等于把账号永久交出去；验旧密码后，
+     * 攻击者还得先知道原密码，攻击价值大幅下降。
+     *
+     * <p><b>为什么新密码不能与原密码相同</b>：不是为了"更安全"这种空话，
+     * 而是防止用户把改密页当成"确认密码"页反复提交，
+     * 结果以为自己改了、实际没改。
+     *
+     * <p>改密不吊销已有 token（这里的返回值不回传新 token）：
+     * 用户可能还有别的设备在线，强制全部下线体验很差。
+     * 想让旧 token 立刻失效的话，前端在改密成功后主动调
+     * {@code POST /auth/logout} 即可——那是另一个明确动作。
+     *
+     * @throws InvalidCredentialException 旧密码不对
+     * @throws IllegalArgumentException   新密码太短 / 与原密码相同
+     */
+    @Transactional
+    public void changePassword(Long userId, String oldPassword, String newPassword) {
+        UserEntity u = userRepository.findById(userId)
+                .orElseThrow(() -> new InvalidCredentialException("用户不存在"));
+
+        if (!passwordService.matches(oldPassword, u.getPassword())) {
+            throw new InvalidCredentialException("当前密码不正确");
+        }
+        if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException(
+                    "新密码至少 " + MIN_PASSWORD_LENGTH + " 位");
+        }
+        if (passwordService.matches(newPassword, u.getPassword())) {
+            throw new IllegalArgumentException("新密码不能与当前密码相同");
+        }
+
+        u.setPassword(passwordService.hash(newPassword));
+        u.setUpdatedAt(java.time.LocalDateTime.now());
+        userRepository.save(u);
+        log.info("修改密码 user={} username={}", userId, u.getUsername());
     }
 
     /** 从已校验的 claims 恢复用户视图（{@code GET /auth/me}）。 */

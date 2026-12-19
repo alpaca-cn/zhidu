@@ -315,6 +315,148 @@ public class CourseService {
         return u.getId();
     }
 
+    /**
+     * 课程改名 / 改描述 / 改学期（2026-12-19 补）。
+     *
+     * <p>只允许改元信息，<b>不允许改 code 和 inviteCode</b>：
+     * code 是课程编号，学生已按它记笔记；inviteCode 一改，
+     * 手里还没用的人就全废了。要换邀请码应当是另一个明确的"重置"动作。
+     *
+     * <p>字段为 {@code null} 表示"不修改"，而不是"置空"——
+     * 前端是表单，没填的项不传；如果按"置空"处理，
+     * 只改名字会把学期和描述一起抹掉。
+     */
+    @Transactional
+    public CourseEntity update(Long courseId, String name, String description, String term,
+                               CurrentUser.Principal me) {
+        CourseEntity c = get(courseId);
+        requireTeacher(courseId, me);
+
+        if (name != null) {
+            String n = name.trim();
+            if (n.isEmpty()) {
+                throw new IllegalArgumentException("课程名不能为空");
+            }
+            if (n.length() > 128) {
+                throw new IllegalArgumentException("课程名太长（最多 128 字）");
+            }
+            c.setName(n);
+        }
+        if (description != null) {
+            c.setDescription(description.trim());
+        }
+        if (term != null) {
+            c.setTerm(term.trim());
+        }
+
+        CourseEntity saved = courseRepository.save(c);
+        log.info("更新课程 course={} by user={}", courseId, me.userId());
+        return saved;
+    }
+
+    /**
+     * 删除课程（2026-12-19 补）。
+     *
+     * <p><b>只允许建课教师或管理员</b>，且是硬删除。课程下还有资料时
+     * 默认拒绝——删课会连带让成员看不到那些资料，而资料本身
+     * 可能是学生唯一的知识来源。要删先清空资料，或者显式传
+     * {@code force=true}。
+     *
+     * <p>为什么不直接级联删资料：资料在 {@code documents} 和
+     * {@code chunks} 两张表里，chunks 还带 vector BLOB。
+     * 一次性删掉几百条带向量的记录既慢又不可逆，
+     * 而"删课前先确认"是更合理的默认。
+     *
+     * @return 被删课程名（供前端提示）
+     */
+    @Transactional
+    public String delete(Long courseId, boolean force, CurrentUser.Principal me) {
+        CourseEntity c = get(courseId);
+        requireTeacher(courseId, me);
+
+        long docs = documentRepository.findByCourseIdOrderByCreatedAtDesc(courseId).size();
+        if (docs > 0 && !force) {
+            throw new com.zhidu.service.auth.AuthService.ConflictException(
+                    "课程里还有 " + docs + " 份资料，请先删除资料再删课程");
+        }
+
+        String name = c.getName();
+
+        // 先删成员关系，再删课程：反过来的话中途失败会留下孤儿成员记录，
+        // 而"我的课程"是查 course_members 起手的，孤儿记录会让前端
+        // 拿到一个查不到详情的 id
+        courseMemberRepository.deleteAll(
+                courseMemberRepository.findByCourseIdOrderByJoinedAtAsc(courseId));
+        courseRepository.delete(c);
+
+        log.info("删除课程 course={} name={} by user={}", courseId, name, me.userId());
+        return name;
+    }
+
+    /**
+     * 移除成员 / 主动退课（2026-12-19 补）。
+     *
+     * <p>两种语义合并到一个方法，靠 {@code targetUserId} 与当前用户是否相同区分：
+     * <ul>
+     *   <li>自己退课（{@code targetUserId == me}）——任何成员都能做</li>
+     *   <li>教师踢人（{@code targetUserId != me}）——需要教师权限</li>
+     * </ul>
+     *
+     * <p><b>三条保护</b>，都是真实会发生的场景：
+     * <ol>
+     *   <li>不能把自己踢出自己教的课——会让课程失去唯一的教师，
+     *       之后没人能加成员、删资料、改课程名</li>
+     *   <li>教师不能踢其他教师——平级之间没有管辖权，
+     *       要调整教师名单应由管理员操作</li>
+     *   <li>目标不是成员时明确报错，而不是静默成功——
+     *       前端点了"移除"却什么都没变，会让人以为按钮坏了</li>
+     * </ol>
+     *
+     * @return 被移除者的显示名（供前端提示）
+     */
+    @Transactional
+    public String removeMember(Long courseId, Long targetUserId, CurrentUser.Principal me) {
+        CourseEntity c = get(courseId);
+        boolean self = targetUserId == null || targetUserId.equals(me.userId());
+        Long uid = self ? me.userId() : targetUserId;
+
+        if (!self) {
+            requireTeacher(courseId, me);
+        }
+
+        CourseMemberEntity m = courseMemberRepository
+                .findByCourseIdAndUserId(courseId, uid)
+                .orElseThrow(() -> new NotFoundException("该用户不在课程中"));
+
+        // 保护1：教师不能退出自己教的课
+        if (m.getRole() == CourseMemberEntity.MemberRole.TEACHER) {
+            if (self) {
+                throw new IllegalArgumentException(
+                        "你是「" + c.getName() + "」的教师，不能退出。如需移交请让管理员处理");
+            }
+            // 保护2：教师不能踢其他教师
+            if (!me.isAdmin()) {
+                throw new CurrentUser.ForbiddenException("不能移除其他教师，请联系管理员");
+            }
+        }
+
+        String name = userRepository.findById(uid)
+                .map(u -> u.getRealName() == null ? u.getUsername() : u.getRealName())
+                .orElse("该用户");
+
+        courseMemberRepository.delete(m);
+        log.info("移除成员 course={} target={} self={} by={}",
+                courseId, uid, self, me.userId());
+        return name;
+    }
+
+    /**
+     * 要求当前用户是课程教师（或管理员）。
+     *
+     * <p>权限判断只走 {@code course_members}：建课时会同时写一条 TEACHER
+     * 成员记录，所以这一个来源就够，不需要再并上 {@code courses.teacher_id}。
+     * 两个来源并存的话，一旦某天两者不一致，就会出现"到底以哪个为准"的争论。
+     */
     private void requireTeacher(Long courseId, CurrentUser.Principal me) {
         if (me.isAdmin()) {
             return;
@@ -323,7 +465,7 @@ public class CourseService {
                 .findByCourseIdAndUserId(courseId, me.userId())
                 .orElseThrow(() -> new CurrentUser.ForbiddenException("不是该课程成员"));
         if (m.getRole() != CourseMemberEntity.MemberRole.TEACHER) {
-            throw new CurrentUser.ForbiddenException("只有课程教师可以添加成员");
+            throw new CurrentUser.ForbiddenException("只有课程教师可以执行此操作");
         }
     }
 
