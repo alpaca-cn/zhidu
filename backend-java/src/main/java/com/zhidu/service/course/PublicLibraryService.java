@@ -54,23 +54,26 @@ public class PublicLibraryService implements ApplicationRunner {
     private final CourseRepository courseRepository;
     private final CourseMemberRepository courseMemberRepository;
     private final UserRepository userRepository;
-    private final DocumentRepository documentRepository;
-    private final DocumentIngestService ingestService;
-    private final com.zhidu.service.task.VectorizeJob vectorizeJob;
+      private final DocumentRepository documentRepository;
+      private final DocumentIngestService ingestService;
+      private final com.zhidu.service.task.VectorizeJob vectorizeJob;
+      private final com.zhidu.service.storage.FileStorageService fileStorage;
 
-    public PublicLibraryService(CourseRepository courseRepository,
-                                CourseMemberRepository courseMemberRepository,
-                                UserRepository userRepository,
-                                DocumentRepository documentRepository,
-                                DocumentIngestService ingestService,
-                                com.zhidu.service.task.VectorizeJob vectorizeJob) {
-        this.courseRepository = courseRepository;
-        this.courseMemberRepository = courseMemberRepository;
-        this.userRepository = userRepository;
-        this.documentRepository = documentRepository;
-        this.ingestService = ingestService;
-        this.vectorizeJob = vectorizeJob;
-    }
+      public PublicLibraryService(CourseRepository courseRepository,
+                                  CourseMemberRepository courseMemberRepository,
+                                  UserRepository userRepository,
+                                  DocumentRepository documentRepository,
+                                  DocumentIngestService ingestService,
+                                  com.zhidu.service.task.VectorizeJob vectorizeJob,
+                                  com.zhidu.service.storage.FileStorageService fileStorage) {
+          this.courseRepository = courseRepository;
+          this.courseMemberRepository = courseMemberRepository;
+          this.userRepository = userRepository;
+          this.documentRepository = documentRepository;
+          this.ingestService = ingestService;
+          this.vectorizeJob = vectorizeJob;
+          this.fileStorage = fileStorage;
+      }
 
     /** 取（或建）公共课程。 */
     @Transactional
@@ -151,14 +154,33 @@ public class PublicLibraryService implements ApplicationRunner {
         // 已入库？按「课程 + 文件名」判断
         var existing = documentRepository.findByCourseIdOrderByCreatedAtDesc(c.getId()).stream()
                 .filter(d -> fileName.equals(d.getName())).findFirst();
-        if (existing.isPresent()) {
-            // 上次启动时向量化可能没完成（比如外部 embedding 暂时不可用），补触发一次
-            DocumentEntity d = existing.get();
-            if (d.getVectorStatus() != DocumentEntity.VectorStatus.COMPLETED) {
-                vectorizeJob.vectorizeAsync(d.getId());
-            }
-            return;
-        }
+          if (existing.isPresent()) {
+              DocumentEntity d = existing.get();
+              // 上次启动时可能在「原文件目录权限不足 / 旧版本未保存原文件」情况下入库的，
+              // 这里补存一次原文件，供「查看原文件」预览使用。
+              if (d.getObjectKey() == null || d.getObjectKey().isBlank()) {
+                  try {
+                      ClassPathResource r = new ClassPathResource("public-library/" + fileName);
+                      if (r.exists()) {
+                          try (InputStream in = r.getInputStream()) {
+                              String key = fileStorage.save(d.getId(), fileName, in);
+                              d.setObjectKey(key);
+                              d.setSizeBytes(r.contentLength());
+                              d.setUpdatedAt(java.time.LocalDateTime.now());
+                              documentRepository.save(d);
+                              log.info("预置资料补存原文件: {} → docId={}", fileName, d.getId());
+                          }
+                      }
+                  } catch (Exception e) {
+                      log.warn("补存预置资料原文件失败 {}: {}", fileName, e.getMessage());
+                  }
+              }
+              // 上次启动时向量化可能没完成（比如外部 embedding 暂时不可用），补触发一次
+              if (d.getVectorStatus() != DocumentEntity.VectorStatus.COMPLETED) {
+                  vectorizeJob.vectorizeAsync(d.getId());
+              }
+              return;
+          }
         String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
         String md5;
         byte[] bytes;
@@ -170,6 +192,11 @@ public class PublicLibraryService implements ApplicationRunner {
         var result = ingestService.ingest(new java.io.ByteArrayInputStream(bytes), fileName,
                 c.getTeacherId(), c.getId(), null, DocumentEntity.Scope.PUBLIC, md5);
         vectorizeJob.vectorizeAsync(result.documentId());
+        // 入库时把真实文件大小回填（上传接口传的是 MultipartFile 的元数据，种子入库没有）
+        documentRepository.findById(result.documentId()).ifPresent(dd -> {
+            dd.setSizeBytes((long) bytes.length);
+            documentRepository.save(dd);
+        });
         log.info("预置资料入库完成: {} → docId={} {} 页 {} 切片",
                 fileName, result.documentId(), result.pageCount(), result.chunkCount());
     }
