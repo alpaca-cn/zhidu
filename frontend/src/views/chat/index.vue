@@ -96,11 +96,21 @@ const SUGGESTIONS = [
   '页面置换算法有哪几种，各有什么优缺点？',
 ]
 
+// 状态文案要分清"没在用"和"连不上"。
+//
+// 坑（2026-12-19 用户反馈「问答部分显示未连接」）：WS 是**提问之后**才建的
+// （connectSocket 只在 submitQuestion 里调），页面一加载 wsStatus 的初值就是
+// 'closed'，于是页脚一直写着「未连接」。用户会以为功能坏了，实际此刻
+// 压根不该有连接。这里把 closed 改成「未连接 · 提问后自动连接」，
+// 并在 idle 状态下不把它渲染成告警色。
+//
+// 真正的连接失败走的是 onFatal / reconnecting，仍然会明确报出来，
+// 所以放宽文案不会掩盖故障。
 const wsStatusLabel: Record<WsStatus, string> = {
   connecting: '连接中',
   open: '已连接',
   reconnecting: '重连中',
-  closed: '未连接',
+  closed: '空闲 · 提问后自动连接',
 }
 
 // ================================================================

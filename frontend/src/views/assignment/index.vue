@@ -294,7 +294,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 </script>
 
 <template>
-  <AppShell active="stats">
+  <AppShell active="assignment">
     <div class="body">
       <header class="head">
         <div>
