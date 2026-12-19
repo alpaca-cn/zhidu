@@ -278,14 +278,45 @@ public class DocumentController {
         return ApiResponse.ok(Map.of("documentId", id, "status", "PROCESSING"));
     }
 
-    /** 删除文档及其切片。 */
+    /**
+     * 删除文档及其切片。
+     *
+     * <p><b>权限口径</b>（2026-12-19 补）：原来这里只判"文档存在"就删，
+     * 任何登录用户只要猜到 id 就能删掉别的课程的资料。<b>这是越权</b>——
+     * 前端把按钮藏起来不算修复，直接 curl 一样能删。
+     *
+     * <p>现在按上传者或课程教师判定：
+     * <ul>
+     *   <li>上传者本人可以删（自己传错了要能撤回）</li>
+     *   <li>课程教师 / ADMIN 可以删（管理课程资料）</li>
+     *   <li>普通学生成员<b>不能</b>删别人的资料——资料是课程的共同材料</li>
+     * </ul>
+     */
     @org.springframework.web.bind.annotation.DeleteMapping("/api/v1/documents/{id}")
     public ApiResponse<Map<String, Object>> delete(@PathVariable Long id) {
-        if (!documentRepository.existsById(id)) {
+        DocumentEntity doc = documentRepository.findById(id)
+                .orElse(null);
+        if (doc == null) {
             return ApiResponse.fail(ErrorCode.NOT_FOUND, "文档不存在: " + id);
         }
+
+        CurrentUser.Principal me = CurrentUser.require();
+        boolean isOwner = doc.getOwnerId() != null && doc.getOwnerId().equals(me.userId());
+        boolean isCourseTeacher = doc.getCourseId() != null
+                && authzService.isCourseTeacher(doc.getCourseId(), me.userId());
+        if (!me.isAdmin() && !isOwner && !isCourseTeacher) {
+            throw new CurrentUser.ForbiddenException("只有上传者或课程教师可以删除这份资料");
+        }
+
+        // 先删切片再删文档：chunks 没有外键 CASCADE（schema 里没建约束），
+        // 只删 documents 会留下孤儿切片，它们仍然带 vector，
+        // 会继续被检索到——"删了但问答还能答出来"就是这么来的
+        chunkRepository.deleteByDocumentId(id);
+        chunkRepository.flush();
         documentRepository.deleteById(id);
-        return ApiResponse.ok(Map.of("deleted", id));
+
+        log.info("删除文档 id={} name={} by={}", id, doc.getName(), me.userId());
+        return ApiResponse.ok(Map.of("deleted", id, "name", doc.getName()));
     }
 
     private Map<String, Object> toView(DocumentEntity d) {

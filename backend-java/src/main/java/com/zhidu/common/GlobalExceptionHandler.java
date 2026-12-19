@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import com.zhidu.service.auth.AuthService;
 import com.zhidu.service.auth.CurrentUser;
+import com.zhidu.service.auth.LoginThrottleService;
 
 /**
  * 全局异常映射。
@@ -59,6 +60,22 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleNotFound(NotFoundException e) {
         return build(HttpStatus.NOT_FOUND, ApiResponse.ErrorCode.NOT_FOUND, e.getMessage());
+    }
+
+    /**
+     * 被限流（登录失败次数过多 / 注册过于频繁）。
+     *
+     * <p>用 <b>429</b> 而不是 400：前端据此区分"你填错了"和"你先别填了"，
+     * 后者不该清空输入框，也不该让用户以为自己密码错了。
+     * 同时带上 {@code Retry-After} 头，浏览器和 curl 都能直接读到要等多久。
+     */
+    @ExceptionHandler(LoginThrottleService.ThrottledException.class)
+    public ResponseEntity<ApiResponse<Void>> handleThrottled(
+            LoginThrottleService.ThrottledException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.retryAfterSeconds()))
+                .body(ApiResponse.fail(
+                        ApiResponse.ErrorCode.RATE_LIMITED, e.getMessage()));
     }
 
     /** 参数错误：缺参数、类型不匹配、@Valid 校验失败、手工校验失败。 */

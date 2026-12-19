@@ -49,9 +49,25 @@ export async function createCourse(params: {
   return request('/courses', { method: 'POST', body: params })
 }
 
-/** 学生用邀请码加入课程。 */
+/** 学生用邀请码加入课程（需知道 courseId）。 */
 export async function joinCourse(courseId: number, inviteCode: string): Promise<void> {
   await request(`/courses/${courseId}/members`, {
+    method: 'POST',
+    body: { inviteCode },
+  })
+}
+
+/**
+ * 仅凭邀请码加入课程。
+ *
+ * 与 {@link joinCourse} 的区别：**不需要知道 courseId**。
+ * 学生手里只有老师给的 6 位码，不知道课程 ID——所以"输入邀请码加入"
+ * 这个功能必须走这条接口，否则前端得先猜一个 id 才能提交。
+ */
+export async function joinByInviteCode(
+  inviteCode: string,
+): Promise<{ courseId: number; name: string }> {
+  return request('/courses/join', {
     method: 'POST',
     body: { inviteCode },
   })

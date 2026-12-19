@@ -23,13 +23,18 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import {
   createReviewPlan,
   deleteReviewPlan,
+  getQuiz,
   getReviewPlan,
   listMistakes,
   listReviewPlans,
+  regenerateQuiz,
   skipItem,
+  submitAttempt,
   updateMastery,
+  type AttemptResult,
   type PlanDetail,
   type PlanStatus,
+  type QuizQuestion,
   type ReviewDay,
   type ReviewItem,
   type ReviewPlan,
@@ -84,6 +89,56 @@ const notice = ref('')
 
 // ---------------- 错题 ------------
 const mistakeCount = ref(0)
+
+// ---------------- 自测做题 ----------------
+/**
+ * 做题面板。
+ *
+ * 这是 2026-12-19 补的：错题本空态一直写着「去今日复习做几道题」，
+ * 但复习页此前只能改掌握度，一道题都做不了——闭环断了。
+ *
+ * 两条设计取舍：
+ *   1. **答案只来自提交响应**。取题接口不下发 answer，
+ *      前端也不去猜，选完点提交才拿到对错与解析。
+ *   2. **做完不立刻刷新掌握度**。学生可能连选几题，每题都刷新列表会跳。
+ *      改成"交卷后汇总提示"，让学生自己决定要不要调掌握度。
+ */
+const quizOpen = ref(false)
+/** 当前做题范围：null = 整个计划，数字 = 某一天 */
+const quizDayId = ref<number | null>(null)
+const quizQuestions = ref<QuizQuestion[]>([])
+const quizLoading = ref(false)
+const quizError = ref('')
+const quizNote = ref('')
+/** 每题已选的选项下标；未答为 null */
+const quizPicked = ref<Record<number, number | null>>({})
+/** 已提交的判分结果，key = questionId */
+const quizResults = ref<Record<number, AttemptResult>>({})
+const quizSubmitting = ref<number | null>(null)
+/** 交卷后的汇总 */
+const quizSummary = ref('')
+
+/** 当前这道题的下标（从 0 开始）。做题是串行的，一题一题来。 */
+const quizIndex = ref(0)
+
+const currentQuestion = computed<QuizQuestion | null>(
+  () => quizQuestions.value[quizIndex.value] ?? null,
+)
+
+const currentResult = computed<AttemptResult | null>(() => {
+  const q = currentQuestion.value
+  return q ? quizResults.value[q.id] ?? null : null
+})
+
+const currentPick = computed<number | null>(() => {
+  const q = currentQuestion.value
+  return q ? quizPicked.value[q.id] ?? null : null
+})
+
+/** 已答对几道 */
+const quizCorrectCount = computed(
+  () => Object.values(quizResults.value).filter((r) => r.correct).length,
+)
 
 let pollTimer: number | null = null
 /** 轮询次数上限。2 分钟还没好就判超时，让用户自己重试。 */
@@ -344,6 +399,125 @@ async function doSkip(item: ReviewItem): Promise<void> {
 }
 
 // ================================================================
+// 自测做题
+// ================================================================
+
+/**
+ * 打开做题面板并取题。
+ *
+ * @param dayId 只做某一天的题；不传做整个计划的
+ */
+async function openQuiz(dayId: number | null = null): Promise<void> {
+  quizOpen.value = true
+  quizDayId.value = dayId
+  quizQuestions.value = []
+  quizPicked.value = {}
+  quizResults.value = {}
+  quizSummary.value = ''
+  quizIndex.value = 0
+  quizError.value = ''
+  quizNote.value = ''
+  await loadQuiz()
+}
+
+async function loadQuiz(): Promise<void> {
+  if (!currentPlanId.value) return
+  quizLoading.value = true
+  quizError.value = ''
+  try {
+    const set = await getQuiz(currentPlanId.value, quizDayId.value ?? undefined, 10)
+    quizQuestions.value = set.questions || []
+    quizNote.value = set.note || ''
+    if (!quizQuestions.value.length) {
+      quizIndex.value = 0
+    }
+  } catch (e) {
+    quizError.value = errorText(e)
+  } finally {
+    quizLoading.value = false
+  }
+}
+
+/** 换一批：后端会再补一道同类题（每考点封顶 5 道），已做的判分清空重来。 */
+async function doRegenerate(): Promise<void> {
+  if (!currentPlanId.value) return
+  quizLoading.value = true
+  quizError.value = ''
+  try {
+    const set = await regenerateQuiz(currentPlanId.value, quizDayId.value ?? undefined)
+    quizQuestions.value = set.questions || []
+    quizNote.value = set.note || ''
+    quizPicked.value = {}
+    quizResults.value = {}
+    quizSummary.value = ''
+    quizIndex.value = 0
+  } catch (e) {
+    quizError.value = errorText(e)
+  } finally {
+    quizLoading.value = false
+  }
+}
+
+function pickOption(q: QuizQuestion, idx: number): void {
+  // 已提交的题不能再改答案——判分已写库，改选项会让界面和库里不一致
+  if (quizResults.value[q.id]) return
+  quizPicked.value[q.id] = idx
+}
+
+async function submitCurrent(): Promise<void> {
+  const q = currentQuestion.value
+  const picked = currentPick.value
+  if (!q || picked === null || picked === undefined) return
+
+  quizSubmitting.value = q.id
+  quizError.value = ''
+  try {
+    const r = await submitAttempt(q.id, picked)
+    quizResults.value[q.id] = r
+
+    // 答错会进错题本：本地把计数 +1，让顶部的提示立刻反映，
+    // 不必为了一个数字整页刷新
+    if (!r.correct) mistakeCount.value += 1
+  } catch (e) {
+    quizError.value = errorText(e)
+  } finally {
+    quizSubmitting.value = null
+  }
+}
+
+/** 下一题 / 交卷。最后一题提交后给汇总。 */
+function nextQuestion(): void {
+  if (quizIndex.value < quizQuestions.value.length - 1) {
+    quizIndex.value += 1
+    return
+  }
+  // 最后一题：统计已答与答对
+  const answered = quizQuestions.value.filter((q) => quizResults.value[q.id]).length
+  if (answered === 0) {
+    quizSummary.value = '还没答任何一题'
+    return
+  }
+  quizSummary.value = `本轮做完 ${answered} 道，答对 ${quizCorrectCount.value} 道。`
+  if (answered < quizQuestions.value.length) {
+    quizSummary.value += ` 还有 ${quizQuestions.value.length - answered} 道没做。`
+  }
+}
+
+function closeQuiz(): void {
+  quizOpen.value = false
+  quizQuestions.value = []
+  quizPicked.value = {}
+  quizResults.value = {}
+  quizSummary.value = ''
+  quizIndex.value = 0
+}
+
+/** 选项前缀：A. B. C. D. */
+function optionLabel(idx: number): string {
+  return String.fromCharCode(65 + idx)
+}
+
+// ================================================================
 // 派生数据
 // ================================================================
 
@@ -556,6 +730,14 @@ onBeforeUnmount(stopPoll)
             >
               今天
             </button>
+            <!-- 做题入口：只有计划可用时才给点，生成中没题可做 -->
+            <button
+              class="btn tiny primary"
+              v-if="detail.status === 'READY'"
+              @click="openQuiz(todayView && todayDay ? todayDay.dayId : null)"
+            >
+              做自测题
+            </button>
           </div>
         </div>
 
@@ -698,6 +880,109 @@ onBeforeUnmount(stopPoll)
         </template>
       </section>
     </main>
+
+    <!-- ============ 自测做题面板 ============ -->
+    <div v-if="quizOpen" class="quiz-mask" @click.self="closeQuiz">
+      <section class="quiz-dialog" role="dialog" aria-labelledby="quiz-title">
+        <header class="quiz-head">
+          <div>
+            <h2 id="quiz-title">自测</h2>
+            <p class="quiz-sub">
+              <template v-if="quizQuestions.length">
+                第 {{ quizIndex + 1 }} / {{ quizQuestions.length }} 题
+                <template v-if="quizCorrectCount"> · 已答对 {{ quizCorrectCount }}</template>
+              </template>
+              <template v-else>题目从你的复习考点里生成</template>
+            </p>
+          </div>
+          <button class="quiz-close" @click="closeQuiz" aria-label="关闭">×</button>
+        </header>
+
+        <div class="quiz-body">
+          <p class="empty" v-if="quizLoading">正在取题…</p>
+
+          <div class="banner error" v-else-if="quizError">
+            {{ quizError }}
+            <button class="banner-close" @click="quizError = ''">×</button>
+          </div>
+
+          <!-- 没题 -->
+          <div class="quiz-empty" v-else-if="!quizQuestions.length">
+            <p class="empty">这套计划暂时出不了题。</p>
+            <p class="quiz-note" v-if="quizNote">{{ quizNote }}</p>
+            <div class="quiz-foot">
+              <button class="btn tiny" @click="doRegenerate">再试一次</button>
+            </div>
+          </div>
+
+          <!-- 有题：一次一题 -->
+          <template v-else>
+            <article class="q-card" v-if="currentQuestion">
+              <div class="q-meta">
+                <span class="tag kp">{{ currentQuestion.knowledgePoint || '考点' }}</span>
+                <span class="q-diff" v-if="currentQuestion.difficulty === 'HARD'">较难</span>
+                <span class="q-diff" v-else-if="currentQuestion.difficulty === 'EASY'">简单</span>
+              </div>
+
+              <p class="q-stem">{{ currentQuestion.stem }}</p>
+
+              <ul class="q-options">
+                <li v-for="(opt, i) in currentQuestion.options" :key="i">
+                  <button
+                    class="q-opt"
+                    :class="{
+                      picked: currentPick === i,
+                      right: currentResult && currentResult.answer === i,
+                      wrong:
+                        currentResult && currentResult.chosen === i && !currentResult.correct,
+                    }"
+                    :disabled="!!currentResult"
+                    @click="pickOption(currentQuestion, i)"
+                  >
+                    <span class="q-opt-label">{{ optionLabel(i) }}</span>
+                    <span class="q-opt-text">{{ opt }}</span>
+                  </button>
+                </li>
+              </ul>
+
+              <!-- 判分反馈 -->
+              <div class="q-feedback" v-if="currentResult" :class="{ ok: currentResult.correct }">
+                <p class="q-verdict">
+                  {{ currentResult.correct ? '答对了' : '答错了' }}
+                  <span class="q-answer">
+                    正确答案：{{ optionLabel(currentResult.answer) }}.
+                    {{ currentResult.options[currentResult.answer] }}
+                  </span>
+                </p>
+                <p class="q-expl" v-if="currentResult.explanation">{{ currentResult.explanation }}</p>
+                <p class="q-hint" v-if="currentResult.hint">{{ currentResult.hint }}</p>
+              </div>
+
+              <div class="quiz-foot">
+                <span class="quiz-note" v-if="quizNote && quizIndex === 0">{{ quizNote }}</span>
+                <button
+                  v-if="!currentResult"
+                  class="btn primary"
+                  :disabled="currentPick === null || quizSubmitting === currentQuestion.id"
+                  @click="submitCurrent"
+                >
+                  {{ quizSubmitting === currentQuestion.id ? '判分中…' : '提交答案' }}
+                </button>
+                <button
+                  v-else
+                  class="btn primary"
+                  @click="nextQuestion"
+                >
+                  {{ quizIndex < quizQuestions.length - 1 ? '下一题' : '看结果' }}
+                </button>
+              </div>
+
+              <p class="quiz-summary" v-if="quizSummary">{{ quizSummary }}</p>
+            </article>
+          </template>
+        </div>
+      </section>
+    </div>
   </AppShell>
 </template>
 
@@ -1308,6 +1593,278 @@ onBeforeUnmount(stopPoll)
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ================================================================
+   自测做题面板
+   ================================================================ */
+
+.quiz-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(24, 22, 40, 0.42);
+  backdrop-filter: blur(3px);
+}
+
+.quiz-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: 0 24px 64px rgba(30, 26, 60, 0.24);
+  overflow: hidden;
+}
+
+.quiz-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.quiz-head h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  color: var(--text);
+}
+
+.quiz-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.quiz-close {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.quiz-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.quiz-body {
+  padding: 16px 20px 18px;
+  overflow-y: auto;
+}
+
+.quiz-empty {
+  text-align: center;
+  padding: 12px 0;
+}
+
+.quiz-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+/* ---------- 题卡 ---------- */
+.q-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.q-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag.kp {
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  color: var(--accent-600);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.q-diff {
+  font-size: 11.5px;
+  color: var(--amber-700);
+  background: var(--warn-bg);
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+.q-stem {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text);
+  font-weight: 550;
+}
+
+.q-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.q-opt {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: inherit;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.q-opt:hover:not(:disabled) {
+  border-color: var(--accent-600);
+  background: var(--surface-2);
+}
+
+.q-opt:disabled {
+  cursor: default;
+}
+
+.q-opt.picked {
+  border-color: var(--accent-600);
+  background: var(--accent-50, #f2f1ff);
+}
+
+/* 判分后：正确项一律标绿，选错的项标红 */
+.q-opt.right {
+  border-color: #2f7a52;
+  background: var(--ok-bg);
+}
+
+.q-opt.wrong {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.q-opt-label {
+  flex-shrink: 0;
+  width: 20px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.q-opt.picked .q-opt-label {
+  color: var(--accent-600);
+}
+
+.q-opt.right .q-opt-label {
+  color: #2f7a52;
+}
+
+.q-opt.wrong .q-opt-label {
+  color: var(--danger);
+}
+
+.q-opt-text {
+  flex: 1;
+}
+
+/* ---------- 判分反馈 ---------- */
+.q-feedback {
+  padding: 11px 13px;
+  border-radius: 8px;
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+}
+
+.q-feedback.ok {
+  border-left-color: #2f7a52;
+  background: var(--ok-bg);
+}
+
+.q-verdict {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.q-feedback.ok .q-verdict {
+  color: #2f7a52;
+}
+
+.q-answer {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.q-expl,
+.q-hint {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+.q-hint {
+  color: var(--amber-700);
+}
+
+/* ---------- 底部操作 ---------- */
+.quiz-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.quiz-summary {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.btn.tiny.primary {
+  padding: 4px 11px;
+  font-size: 12.5px;
+  border-color: var(--accent-600);
+  background: var(--accent-600);
+  color: #fff;
+}
+
+.btn.tiny.primary:hover {
+  filter: brightness(1.06);
 }
 
 </style>

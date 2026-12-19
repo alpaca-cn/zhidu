@@ -20,8 +20,10 @@ import { useRouter } from 'vue-router'
 import {
   createFolder,
   createCourse,
+  deleteDocument,
   deleteFolder,
   getCourse,
+  joinByInviteCode,
   listCourses,
   listDocuments,
   listFolders,
@@ -153,6 +155,32 @@ const addingMember = ref(false)
 const showCourseForm = ref(false)
 const courseForm = ref({ name: '', code: '', term: '2026-2027-1' })
 const creatingCourse = ref(false)
+
+// ---------------- 用邀请码加入课程 ----------------
+/**
+ * 加入课程面板。
+ *
+ * 为什么要这个入口（2026-12-19 补）：后端
+ * `POST /courses/{id}/members` 早就支持传 inviteCode 自助加入，
+ * `api/course.ts` 里也有 `joinCourse`，但**没有任何页面调用它**。
+ * 于是学生空态写着「请老师把课程邀请码发给你」，却根本无处输入——
+ * 演示时只能靠种子数据提前把人塞进课程。
+ */
+const showJoin = ref(false)
+const joinCode = ref('')
+const joining = ref(false)
+const joinError = ref('')
+
+// ---------------- 删除资料 ----------------
+/**
+ * 删除确认。
+ *
+ * 不弹浏览器原生 confirm 的理由：这里要说清"切片和向量也一起删，
+ * 相关内容将无法被问答检索到"，原生 confirm 的文案没法排版。
+ * 而且删除是不可逆的，值得一个能看清后果的确认框。
+ */
+const deletingDoc = ref<DocumentItem | null>(null)
+const deleteBusy = ref(false)
 
 let pollTimer: number | null = null
 
@@ -594,6 +622,77 @@ async function submitCourse(): Promise<void> {
 }
 
 // ================================================================
+// 加入课程（学生自助）
+// ================================================================
+
+/**
+ * 凭邀请码加入。
+ *
+ * 成功后**重新拉课程列表并切到新课程**：学生加入的目的就是看资料，
+ * 停留在空态等他自己去下拉框里找是不合理的。
+ */
+async function submitJoin(): Promise<void> {
+  const code = joinCode.value.trim().toUpperCase()
+  if (!code) return
+
+  joining.value = true
+  joinError.value = ''
+  try {
+    const r = await joinByInviteCode(code)
+    joinCode.value = ''
+    showJoin.value = false
+    await loadCourses()
+    courseId.value = r.courseId
+    localStorage.setItem('zhidu_course_id', String(r.courseId))
+    await loadCourseData()
+    notice.value = `已加入「${r.name}」`
+  } catch (e) {
+    joinError.value = errorText(e)
+  } finally {
+    joining.value = false
+  }
+}
+
+// ================================================================
+// 删除资料
+// ================================================================
+
+function askDelete(doc: DocumentItem): void {
+  notice.value = ''
+  errorMsg.value = ''
+  deletingDoc.value = doc
+}
+
+function cancelDelete(): void {
+  deletingDoc.value = null
+  deleteBusy.value = false
+}
+
+/**
+ * 确认删除。
+ *
+ * 删完**重拉列表**而不是本地 filter：后端会级联删 chunks，
+ * 而且当前文件夹下的计数、根目录总数都要跟着变，
+ * 本地删一条容易和真实状态对不上。
+ */
+async function confirmDelete(): Promise<void> {
+  const doc = deletingDoc.value
+  if (!doc) return
+
+  deleteBusy.value = true
+  try {
+    await deleteDocument(doc.id)
+    deletingDoc.value = null
+    await loadCourseData()
+    notice.value = `已删除《${doc.name}》`
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+// ================================================================
 // 展示辅助
 // ================================================================
 
@@ -798,7 +897,23 @@ onBeforeUnmount(() => {
       <div v-if="!courses.length && !loading" class="empty">
         <p>你还没有加入任何课程。</p>
         <p v-if="isTeacher">点右上角「新建课程」开一门，或者让学生把邀请码发给你。</p>
-        <p v-else>请老师把课程邀请码发给你，加入后就能看到课程资料。</p>
+        <template v-else>
+          <p>请输入老师给你的课程邀请码，加入后就能看到课程资料。</p>
+          <form class="join-form" @submit.prevent="submitJoin">
+            <input
+              v-model="joinCode"
+              type="text"
+              maxlength="12"
+              placeholder="例如 AB12CD"
+              autocomplete="off"
+              :disabled="joining"
+            />
+            <button type="submit" class="btn primary" :disabled="joining || !joinCode.trim()">
+              {{ joining ? '加入中…' : '加入课程' }}
+            </button>
+          </form>
+          <p v-if="joinError" class="msg error">{{ joinError }}</p>
+        </template>
       </div>
 
       <template v-else>
@@ -1002,6 +1117,20 @@ onBeforeUnmount(() => {
                   >
                     重试
                   </button>
+                  <!--
+                    删除：只有能管理资料的人（教师/管理员）才看得到。
+                    后端 DELETE 目前没做角色校验，前端先按角色收敛入口——
+                    但真正的拦截必须补在后端，这一条已在 TODO 里记着。
+                  -->
+                  <button
+                    v-if="canManage"
+                    type="button"
+                    class="del-btn"
+                    :title="`删除《${d.name}》`"
+                    @click="askDelete(d)"
+                  >
+                    删除
+                  </button>
                 </div>
               </li>
             </ul>
@@ -1013,6 +1142,33 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </main>
+
+    <!-- 删除确认：删除不可逆，值得一个能看清后果的确认框 -->
+    <Teleport to="body">
+      <div
+        v-if="deletingDoc"
+        class="confirm-mask"
+        role="presentation"
+        @click.self="cancelDelete"
+      >
+        <section class="confirm-box" role="dialog" aria-labelledby="del-title">
+          <h2 id="del-title">删除这份资料？</h2>
+          <p class="confirm-name">{{ deletingDoc.name }}</p>
+          <p class="confirm-warn">
+            解析出的所有切片与向量会一起删除，问答将检索不到这份资料的内容。
+            此操作<b>不可恢复</b>，需要重新上传才能恢复。
+          </p>
+          <div class="confirm-foot">
+            <button type="button" class="btn tiny" :disabled="deleteBusy" @click="cancelDelete">
+              取消
+            </button>
+            <button type="button" class="btn tiny danger" :disabled="deleteBusy" @click="confirmDelete">
+              {{ deleteBusy ? '删除中…' : '确认删除' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    </Teleport>
 
     <!-- 预览弹窗：Teleport 到 body，避免受页面滚动容器/层叠上下文影响 -->
     <Teleport to="body">
@@ -2111,5 +2267,113 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* ================================================================
+   学生凭邀请码加入
+   ================================================================ */
+
+.join-form {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 14px auto 0;
+  max-width: 340px;
+}
+
+.join-form input {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.join-form input:focus {
+  outline: none;
+  border-color: var(--accent-600);
+  box-shadow: 0 0 0 3px rgba(100, 108, 255, 0.14);
+}
+
+/* ================================================================
+   删除资料
+   ================================================================ */
+
+.del-btn {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+
+.del-btn:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+
+.confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(24, 22, 40, 0.46);
+  backdrop-filter: blur(3px);
+}
+
+.confirm-box {
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 24px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: 0 24px 64px rgba(30, 26, 60, 0.26);
+}
+
+.confirm-box h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  color: var(--text);
+}
+
+.confirm-name {
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  font-size: 13.5px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.confirm-warn {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.confirm-warn b {
+  color: var(--danger);
+}
+
+.confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 </style>

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.zhidu.service.parse.DocxParser;
+import com.zhidu.service.parse.OcrService;
 import com.zhidu.service.parse.ParseService;
 import com.zhidu.service.parse.ParsedDocument;
 import com.zhidu.service.parse.PdfParser;
@@ -33,7 +34,7 @@ class PageChunkerTest {
 
     private ParsedDocument parseReal(String fileName) throws IOException {
         Path file = COURSEWARE_DIR.resolve(fileName);
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(new OcrService(false, "tesseract", "chi_sim+eng", 2)), new DocxParser()));
         try (InputStream in = Files.newInputStream(file)) {
             return service.parse(in, fileName);
         }

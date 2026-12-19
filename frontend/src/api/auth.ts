@@ -93,6 +93,22 @@ export function isLoggedIn(): boolean {
   return Boolean(getToken())
 }
 
-export function logout(): void {
-  clearToken()
+/**
+ * 退出登录。
+ *
+ * <p><b>必须先调接口再删本地 token</b>：服务端靠 Authorization 头里的
+ * token 才知道该吊销谁。先删本地再请求，发出去的请求就没凭证了，
+ * token 会在到期前一直有效（等于"看起来退出了"）。
+ *
+ * <p>接口失败也照常清本地：用户的意图是退出，不能因为网络问题
+ * 把他困在登录态里。所以这里吞掉异常。
+ */
+export async function logout(): Promise<void> {
+  try {
+    await request('/auth/logout', { method: 'POST' })
+  } catch {
+    // 网络失败 / 401 都无所谓，本地凭证无论如何要清
+  } finally {
+    clearToken()
+  }
 }

@@ -27,10 +27,20 @@ class RealCoursewareParseTest {
         Path file = COURSEWARE_DIR.resolve(fileName);
         assertTrue(Files.exists(file), "课件不存在: " + file.toAbsolutePath());
 
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(ocrOff()), new DocxParser()));
         try (InputStream in = Files.newInputStream(file)) {
             return service.parse(in, fileName);
         }
+    }
+
+    /**
+     * 关闭 OCR 的 PDF 解析器。
+     *
+     * <p>这些用例测的是**文本层解析与页码**，不该依赖本机有没有装 tesseract。
+     * 显式传 enabled=false，让扫描件分支不参与，结果在任何机器上都一致。
+     */
+    private static OcrService ocrOff() {
+        return new OcrService(false, "tesseract", "chi_sim+eng", 2);
     }
 
     @Test
@@ -124,7 +134,7 @@ class RealCoursewareParseTest {
     @Test
     @DisplayName("不支持 .ppt，报错信息包含转换命令")
     void rejectsPptWithHelpfulMessage() {
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(ocrOff()), new DocxParser()));
         var e = assertThrows(ParseService.UnsupportedFormatException.class,
                 () -> service.parse(InputStream.nullInputStream(), "第1章.ppt"));
         assertTrue(e.getMessage().contains("pptx"), "错误信息应提示转换命令");
@@ -135,7 +145,7 @@ class RealCoursewareParseTest {
     @Test
     @DisplayName("不支持 txt")
     void rejectsUnknownFormat() {
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(ocrOff()), new DocxParser()));
         var e = assertThrows(ParseService.UnsupportedFormatException.class,
                 () -> service.parse(InputStream.nullInputStream(), "readme.txt"));
         assertTrue(e.getMessage().contains("不支持"), e.getMessage());
@@ -144,7 +154,7 @@ class RealCoursewareParseTest {
     @Test
     @DisplayName("空文件报错而不是静默成功")
     void rejectsEmptyContent() {
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(ocrOff()), new DocxParser()));
         // POI 对零字节文件抛 EmptyFileException（RuntimeException 子类）
         // 关键是要"报错"，而不是静默返回一个空文档
         assertThrows(RuntimeException.class, () -> {
@@ -170,7 +180,7 @@ class RealCoursewareParseTest {
             return;
         }
 
-        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(), new DocxParser()));
+        ParseService service = new ParseService(List.of(new PptxParser(), new PdfParser(ocrOff()), new DocxParser()));
         System.out.println("\n=== 全部课件解析 ===");
         int totalPages = 0;
         int totalChars = 0;

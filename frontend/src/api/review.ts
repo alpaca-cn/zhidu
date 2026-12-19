@@ -201,6 +201,69 @@ export async function submitAttempt(questionId: number, chosen: number): Promise
   })
 }
 
+// ---------------- 自测题（取题） ----------------
+
+/**
+ * 一道待做的题。
+ *
+ * <b>注意没有任何答案字段</b>：后端 `GET .../quiz` 刻意不下发
+ * `answer` / `explanation`，只有 `submitAttempt` 才返回。
+ * 前端别想着"先拿答案渲染好再藏起来"——浏览器里藏不住。
+ */
+export interface QuizQuestion {
+  id: number
+  reviewItemId: number | null
+  knowledgePoint: string
+  stem: string
+  /** 纯文本选项，不带 "A." 前缀，前缀由渲染时加 */
+  options: string[]
+  difficulty: 'EASY' | 'MID' | 'HARD' | string
+}
+
+export interface QuizSet {
+  planId: number
+  dayId: number | null
+  title?: string
+  questions: QuizQuestion[]
+  /** 本次新生成了几道 */
+  generated: number
+  /** 给用户看的说明：为什么没题、生成了几道 */
+  note: string
+}
+
+/**
+ * 取题。
+ *
+ * 后端是"缺题就自动补"的：没题时它按考点原文现出一道，
+ * 所以前端不需要先调"生成"再调"取题"。
+ *
+ * @param dayId 只取某一天；不传取整个计划
+ */
+export async function getQuiz(
+  planId: number,
+  dayId?: number,
+  limit?: number,
+): Promise<QuizSet> {
+  return request<QuizSet>(`/review-plans/${planId}/quiz`, {
+    query: { dayId, limit },
+  })
+}
+
+/** 换一批题：即使已有题也会再补一道（同类考点封顶 5 道）。 */
+export async function regenerateQuiz(planId: number, dayId?: number): Promise<QuizSet> {
+  return request<QuizSet>(`/review-plans/${planId}/quiz`, {
+    method: 'POST',
+    query: { dayId },
+  })
+}
+
+/** 某个考点的题（"练一题"用）。 */
+export async function getItemQuiz(
+  itemId: number,
+): Promise<{ itemId: number; questions: QuizQuestion[]; total: number }> {
+  return request(`/review-items/${itemId}/quiz`)
+}
+
 export async function listMistakes(courseId?: number): Promise<MistakeItem[]> {
   const data = await request<{ items: MistakeItem[]; total: number }>('/mistakes', {
     query: { courseId },

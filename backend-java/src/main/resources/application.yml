@@ -53,6 +53,35 @@ ollama:
   base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
   embedding-model: ${OLLAMA_EMBEDDING_MODEL:qwen3-embedding:0.6b}
 
+# ---- OCR（扫描版 PDF）----
+# 文本层不足时把每页渲染成位图交 Tesseract 识别。命令不存在会自动降级为
+# 「只用文本层」，不影响电子版 PDF / PPTX 的解析。
+ocr:
+  enabled: ${OCR_ENABLED:true}
+  # 可执行文件名或绝对路径。Windows 本机装了 tesseract 也能直接用
+  command: ${OCR_COMMAND:tesseract}
+  # 中文简体 + 英文。镜像里装的是 tesseract-ocr-chi-sim，改这里前先确认语言包存在
+  lang: ${OCR_LANG:chi_sim+eng}
+  # 同时运行的识别进程数。2C4G 上给 2，再多会把内存吃穿
+  max-concurrent: ${OCR_MAX_CONCURRENT:2}
+
+# ---- 限流（文档 §2.3 方案 A）----
+# 内存实现，单实例够用；扩成多副本时要换成 Redis
+security:
+  login:
+    # 连续失败多少次锁定。5 次是行业常见值：正常人 1–2 次就会去看大小写，
+    # 5 次还没进去基本是忘了密码，而不是手滑
+    max-failures: ${LOGIN_MAX_FAILURES:5}
+    # 锁定时长（分钟）
+    lock-minutes: ${LOGIN_LOCK_MINUTES:10}
+  register:
+    # 同一 IP 在窗口内最多注册几次
+    window-minutes: ${REGISTER_WINDOW_MINUTES:1}
+    max-per-window: ${REGISTER_MAX_PER_WINDOW:5}
+  throttle:
+    # 计数条目空闲多久后清理，防止扫描大量用户名把内存撑爆
+    idle-minutes: ${THROTTLE_IDLE_MINUTES:60}
+
 # ---- 内网调用 ----
 internal:
   token: ${INTERNAL_TOKEN:}

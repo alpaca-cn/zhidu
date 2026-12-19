@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 
@@ -95,12 +96,17 @@ public class JwtService {
      * <p>claims 里放 {@code uid}、{@code role}、{@code name}。
      * 不放密码、不放学号——token 会被浏览器存到 localStorage，
      * 前端能读到内容（只是不能改）。这是经常被忽略的一点。
+     *
+     * <p>带 {@code jti}（2026-12-20 补）：退出登录时把这个 id 记进吊销表，
+     * 拦截器据此拒绝该 token。无状态方案下这是唯一能让 token 提前失效的办法。
+     * 生成随机串即可，不需要与用户或时间关联——吊销表按 jti 精确匹配。
      */
     public String issue(Long userId, String username, String role, String realName) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .issuer(issuer)
                 .subject(String.valueOf(userId))
+                .id(UUID.randomUUID().toString())
                 .claim("uid", userId)
                 .claim("username", username)
                 .claim("role", role)
@@ -139,5 +145,10 @@ public class JwtService {
     /** token 有效期（秒），登录响应里返回给前端做提前刷新。 */
     public long ttlSeconds() {
         return ttl.getSeconds();
+    }
+
+    /** token 有效期本身，吊销表按它算什么时候能忘掉一条记录。 */
+    public Duration ttl() {
+        return ttl;
     }
 }

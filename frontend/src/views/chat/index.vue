@@ -21,7 +21,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { cachedUser, type SessionUser } from '@/api/auth'
 import { errorText, getToken } from '@/api/http'
-import { listCourses, type CourseBrief } from '@/api/course'
+import { listCourses, previewDocument, type CourseBrief, type DocumentPreview } from '@/api/course'
 import { QaSocket, type WsFrame, type WsStatus } from '@/utils/ws'
 import { renderMarkdown } from '@/utils/markdown'
 import AppShell from '@/components/AppShell.vue'
@@ -50,6 +50,23 @@ const wsStatus = ref<WsStatus>('closed')
 /** confirm.required 弹窗状态。 */
 const pendingConfirm = ref<{ callId: string; name: string; args: Record<string, unknown>; risk: string } | null>(null)
 const confirming = ref(false)
+
+// ---------------- 引用原文预览 ----------------
+/** 点开引用卡后，浮层里展示的原文（与资料库预览同一接口、同一套页码）。 */
+const citeOpen = ref(false)
+const citeData = ref<DocumentPreview | null>(null)
+const citeLoading = ref(false)
+const citeError = ref('')
+/** 引用对应的标题，接口回来之前先用它占位，避免标题闪一下。 */
+const citeTitle = ref('')
+/** 要滚到哪一页；null 表示这份资料没有页码（如纯文本）。 */
+const citeTargetPage = ref<number | null>(null)
+const citeBodyEl = ref<HTMLElement | null>(null)
+/** 并发保护：连点不同引用时，只认最后一次请求的结果。 */
+let citeSeq = 0
+
+/** 正文里高亮命中的那句，方便在整页文字中一眼找到。 */
+const citeHighlight = ref('')
 
 /** 一次运行的开始时间，用来算耗时。 */
 const startedAt = ref(0)
@@ -336,11 +353,97 @@ function citationSnippet(c: Record<string, unknown>): string {
   return String(c.snippet || '')
 }
 
+/** 引用是否可点开原文：早期帧可能缺 documentId，那就退化成一个纯展示卡。 */
+function citeClickable(c: Record<string, unknown>): boolean {
+  return Number(c.documentId) > 0
+}
+
+/** 把一段原文按命中句切三份，用于高亮；匹配不到就整段返回。 */
+function splitBySnippet(text: string, snippet: string): { pre: string; hit: string; post: string } {
+  const needle = snippet.trim()
+  if (!needle) return { pre: text, hit: '', post: '' }
+  // 原文里的换行、空格常被切片时规整过，所以先试整句，再退回前 24 字
+  const candidates = [needle, needle.slice(0, 24)]
+  for (const cand of candidates) {
+    if (!cand) continue
+    const at = text.indexOf(cand)
+    if (at >= 0) {
+      return { pre: text.slice(0, at), hit: text.slice(at, at + cand.length), post: text.slice(at + cand.length) }
+    }
+  }
+  return { pre: text, hit: '', post: '' }
+}
+
+/** 定位页里把命中句切成三段，用于高亮；其它页原样返回一段。 */
+function pageSegments(pageNo: number, text: string): Array<{ t: string; hit: boolean }> {
+  if (!citeHighlight.value || citeTargetPage.value !== pageNo) return [{ t: text, hit: false }]
+  const { pre, hit, post } = splitBySnippet(text, citeHighlight.value)
+  const out: Array<{ t: string; hit: boolean }> = []
+  if (pre) out.push({ t: pre, hit: false })
+  if (hit) out.push({ t: hit, hit: true })
+  if (post) out.push({ t: post, hit: false })
+  return out.length ? out : [{ t: text, hit: false }]
+}
+
+/** 打开引用原文，并记下要定位的页码。 */async function openCitation(c: Record<string, unknown>): Promise<void> {
+  const docId = Number(c.documentId)
+  if (!Number.isFinite(docId) || docId <= 0) return
+
+  const seq = ++citeSeq
+  citeOpen.value = true
+  citeTitle.value = citationTitle(c)
+  citeData.value = null
+  citeError.value = ''
+  citeHighlight.value = citationSnippet(c)
+  citeTargetPage.value = c.page ? Number(c.page) : null
+  citeLoading.value = true
+
+  try {
+    const data = await previewDocument(docId)
+    if (seq !== citeSeq) return
+    citeData.value = data
+    await nextTick()
+    scrollToCitePage()
+  } catch (e) {
+    if (seq !== citeSeq) return
+    citeError.value = errorText(e)
+  } finally {
+    if (seq === citeSeq) citeLoading.value = false
+  }
+}
+
+/** 滚到目标页，并把命中段落居中一点。 */
+function scrollToCitePage(): void {
+  const box = citeBodyEl.value
+  if (!box) return
+  const page = citeTargetPage.value
+  if (!page) return
+  const el = box.querySelector<HTMLElement>(`[data-page="${page}"]`)
+  if (!el) return
+  el.scrollIntoView({ block: 'start' })
+}
+
+function closeCitation(): void {
+  citeSeq += 1
+  citeOpen.value = false
+  citeData.value = null
+  citeError.value = ''
+  citeLoading.value = false
+  citeTitle.value = ''
+  citeHighlight.value = ''
+  citeTargetPage.value = null
+}
+
+function onCiteKey(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && citeOpen.value) closeCitation()
+}
+
 // ================================================================
 // 生命周期
 // ================================================================
 
 onMounted(async () => {
+  window.addEventListener('keydown', onCiteKey)
   try {
     courses.value = await listCourses()
     const fromQuery = Number(route.query.courseId)
@@ -356,6 +459,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onCiteKey)
   stopElapsedTimer()
   socket?.close()
 })
@@ -408,9 +512,20 @@ onBeforeUnmount(() => {
           </li>
         </ul>
 
-        <!-- 引用卡片 -->
+        <!-- 引用卡片：可点开原文并定位到对应页 -->
         <ul v-if="citations.length" class="cites">
-          <li v-for="(c, i) in citations" :key="String(c.chunkId || i)" class="cite">
+          <li
+            v-for="(c, i) in citations"
+            :key="String(c.chunkId || i)"
+            class="cite"
+            :class="{ clickable: citeClickable(c) }"
+            :role="citeClickable(c) ? 'button' : undefined"
+            :tabindex="citeClickable(c) ? 0 : undefined"
+            :title="citeClickable(c) ? '点开原文并定位到这一页' : undefined"
+            @click="openCitation(c)"
+            @keydown.enter.prevent="openCitation(c)"
+            @keydown.space.prevent="openCitation(c)"
+          >
             <span class="cite-no">{{ i + 1 }}</span>
             <div class="cite-body">
               <div class="cite-head">
@@ -419,6 +534,11 @@ onBeforeUnmount(() => {
               </div>
               <p class="cite-snippet">{{ citationSnippet(c) }}</p>
             </div>
+            <span v-if="citeClickable(c)" class="cite-go" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </span>
           </li>
         </ul>
 
@@ -493,6 +613,62 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+    </div>
+  </Teleport>
+
+  <!-- 引用原文预览（点引用卡打开，自动定位到引用页） -->
+  <Teleport to="body">
+    <div v-if="citeOpen" class="cite-mask" role="presentation" @click.self="closeCitation">
+      <section class="cite-dialog" role="dialog" aria-modal="true" aria-labelledby="cite-title">
+        <header class="cite-dialog-head">
+          <div class="cite-dialog-title">
+            <h2 id="cite-title">{{ citeData?.name || citeTitle }}</h2>
+            <p class="cite-dialog-meta">
+              <template v-if="citeData">
+                {{ citeData.pageCount }} 页 · {{ citeData.chunkCount }} 个原文切片
+                <template v-if="citeTargetPage"> · 已定位到第 {{ citeTargetPage }} 页</template>
+              </template>
+              <template v-else-if="citeLoading">正在读取原文…</template>
+            </p>
+          </div>
+          <button type="button" class="cite-dialog-close" aria-label="关闭" title="关闭（Esc）" @click="closeCitation">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+
+        <div ref="citeBodyEl" class="cite-dialog-body">
+          <p v-if="citeLoading" class="cite-dialog-state">
+            <span class="spinner" aria-hidden="true" />
+            正在加载原文…
+          </p>
+          <p v-else-if="citeError" class="msg error cite-dialog-state" role="alert">{{ citeError }}</p>
+          <p v-else-if="citeData && !citeData.pages.length" class="cite-dialog-state">
+            这份资料还没有可预览的解析文本（可能在解析中或解析失败）。
+          </p>
+          <template v-else-if="citeData">
+            <article
+              v-for="p in citeData.pages"
+              :key="p.pageNo"
+              class="cite-page-block"
+              :class="{ focus: citeTargetPage === p.pageNo }"
+              :data-page="p.pageNo"
+            >
+              <header class="cite-page-head">
+                <span class="page-no">第 {{ p.pageNo }} 页</span>
+                <span v-if="p.truncated" class="page-trunc">本页较长，仅展示前段</span>
+              </header>
+              <pre class="page-text"><template v-for="(seg, si) in pageSegments(p.pageNo, p.text)" :key="si"><mark v-if="seg.hit" class="hit">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template></template></pre>
+            </article>
+          </template>
+        </div>
+
+        <footer class="cite-dialog-foot">
+          原文取自解析切片，页码与上方引用一致
+          <button type="button" class="btn tiny" @click="closeCitation">关闭</button>
+        </footer>
+      </section>
     </div>
   </Teleport>
 </template>
@@ -683,6 +859,34 @@ onBeforeUnmount(() => {
   border-left: 2.5px solid var(--accent-400);
   border-radius: var(--r-md);
   background: var(--surface);
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.cite.clickable {
+  cursor: pointer;
+}
+
+.cite.clickable:hover {
+  border-color: var(--accent-400);
+  background: var(--accent-50, var(--surface-2));
+  box-shadow: var(--shadow-1);
+}
+
+.cite.clickable:focus-visible {
+  outline: 2px solid var(--accent-400);
+  outline-offset: 2px;
+}
+
+.cite-go {
+  align-self: center;
+  color: var(--accent-600);
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+.cite.clickable:hover .cite-go {
+  opacity: 1;
+  transform: translateX(1px);
 }
 
 .cite-no {
@@ -1122,12 +1326,174 @@ onBeforeUnmount(() => {
   border: 0;
 }
 
+/* ---------- 引用原文预览 ---------- */
+.cite-mask {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(28, 24, 52, 0.42);
+  backdrop-filter: blur(2px);
+  z-index: 110;
+}
+
+.cite-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 100%);
+  max-height: min(86vh, 900px);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  overflow: hidden;
+}
+
+.cite-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cite-dialog-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.cite-dialog-title h2 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cite-dialog-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3, var(--text-2));
+  font-variant-numeric: tabular-nums;
+}
+
+.cite-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cite-dialog-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.cite-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  scroll-behavior: smooth;
+}
+
+.cite-dialog-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0;
+  font-size: 13px;
+  color: var(--text-2);
+  justify-content: center;
+}
+
+.cite-page-block {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.cite-page-block + .cite-page-block {
+  margin-top: 10px;
+}
+
+.cite-page-block.focus {
+  border-color: var(--accent-400);
+  background: var(--accent-50);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 12%, transparent);
+}
+
+.cite-page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.page-no {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-700);
+  font-variant-numeric: tabular-nums;
+}
+
+.page-trunc {
+  font-size: 11.5px;
+  color: var(--text-3, var(--text-2));
+}
+
+.page-text {
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.page-text .hit {
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-500) 26%, transparent);
+  color: inherit;
+}
+
+.cite-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 @media (max-width: 720px) {
   .body {
     padding: 18px 14px 24px;
   }
   .head {
     flex-direction: column;
+  }
+  .cite-mask {
+    padding: 0;
+  }
+  .cite-dialog {
+    width: 100%;
+    max-height: 100vh;
+    height: 100%;
+    border-radius: 0;
   }
 }
 </style>

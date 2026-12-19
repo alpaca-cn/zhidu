@@ -31,8 +31,16 @@ RUN mvn -B -q -s /root/.m2/settings.xml -DskipTests package
 FROM eclipse-temurin:17-jre-jammy
 
 # wget 用于 healthcheck（jammy 默认没装）
+# tesseract-ocr 用于扫描版 PDF：文本层为空时渲染页面再做中文 OCR。
+#   - 只装 chi_sim（简中）+ eng，不装全部语言包：全语言包 ~1.5GB，
+#     我们只认中文讲义和英文术语，装两个省 1.4GB 镜像
+#   - tesseract-ocr 主包 ~10MB，chi_sim 语言包 ~15MB，代价可接受
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends wget \
+    && apt-get install -y --no-install-recommends \
+        wget \
+        tesseract-ocr \
+        tesseract-ocr-chi-sim \
+        tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

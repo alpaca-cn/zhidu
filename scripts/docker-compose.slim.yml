@@ -95,9 +95,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:?需要 JWT_SECRET（至少 32 字节）}
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseSerialGC"
       TZ: Asia/Shanghai
-    ports:
-      # 只暴露 java 的 8081（由反向代理/网关照进来）
-      - "8081:8081"
+    expose:
+      # 只在内网暴露：外部一律经 nginx 80 反代，宿主不直接开 8081。
+      # 否则 8081 明文裸奔，绕过 HTTPS 与 nginx 的鉴权头处理。
+      - "8081"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/api/v1/health"]
       interval: 15s

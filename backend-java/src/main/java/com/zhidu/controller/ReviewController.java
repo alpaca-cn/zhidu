@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.zhidu.common.ApiResponse;
 import com.zhidu.entity.ReviewPlanEntity;
 import com.zhidu.service.auth.CurrentUser;
+import com.zhidu.service.review.QuizService;
 import com.zhidu.service.review.ReviewGenerationJob;
 import com.zhidu.service.review.ReviewPlanService;
 
@@ -46,11 +47,14 @@ public class ReviewController {
 
     private final ReviewPlanService planService;
     private final ReviewGenerationJob generationJob;
+    private final QuizService quizService;
 
     public ReviewController(ReviewPlanService planService,
-                            ReviewGenerationJob generationJob) {
+                            ReviewGenerationJob generationJob,
+                            QuizService quizService) {
         this.planService = planService;
         this.generationJob = generationJob;
+        this.quizService = quizService;
     }
 
     // ================================================================
@@ -206,6 +210,79 @@ public class ReviewController {
         }
 
         throw new IllegalArgumentException("请求体需要 mastery 或 status=SKIPPED");
+    }
+
+    // ================================================================
+    // 自测题（取题 / 补题）
+    // ================================================================
+
+    /**
+     * 取某个计划（或某一天）的自测题。
+     *
+     * <pre>
+     * GET /api/v1/review-plans/{id}/quiz?dayId=5&limit=5
+     * -> {planId, dayId, questions:[{id,stem,options,knowledgePoint,difficulty}], note}
+     * </pre>
+     *
+     * <p><b>不下发答案</b>：{@code questions} 里没有 {@code answer} 与
+     * {@code explanation}，只有 {@code POST /quiz-attempts} 才返回。
+     * 浏览器能读到响应体，下发答案等于把答案印在卷子上。
+     *
+     * <p><b>为什么要这个接口</b>（2026-12-19 补）：错题本空态写着
+     * 「去今日复习做几道题」，但此前前端没有任何地方能拿到对外题目——
+     * 只有 Agent 的 {@code generate_quiz} 工具会写题，没聊过天就没题。
+     * 这条接口补上了"打开复习页就能做题"的入口。
+     */
+    @GetMapping("/api/v1/review-plans/{id}/quiz")
+    public ApiResponse<Map<String, Object>> quiz(
+            @PathVariable Long id,
+            @RequestParam(name = "dayId", required = false) Long dayId,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+
+        CurrentUser.Principal me = CurrentUser.require();
+        QuizService.QuizSet set = quizService.quizOfPlan(id, dayId, limit, me);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("planId", set.planId());
+        data.put("dayId", set.dayId());
+        data.put("title", set.title());
+        data.put("questions", set.questions());
+        data.put("generated", set.generated());
+        data.put("note", set.note());
+        return ApiResponse.ok(data);
+    }
+
+    /**
+     * 显式补题（"换一批题"）。
+     *
+     * <p>与 GET 的区别：GET 只在没题时补，这里<b>即使有题也再出一道</b>。
+     * 同一考点最多 5 道，防止反复点把库刷爆。
+     */
+    @PostMapping("/api/v1/review-plans/{id}/quiz")
+    public ApiResponse<Map<String, Object>> generateQuiz(
+            @PathVariable Long id,
+            @RequestParam(name = "dayId", required = false) Long dayId) {
+
+        CurrentUser.Principal me = CurrentUser.require();
+        QuizService.QuizSet set = quizService.generateForPlan(id, dayId, me);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("planId", set.planId());
+        data.put("questions", set.questions());
+        data.put("generated", set.generated());
+        data.put("note", set.note());
+        return ApiResponse.ok(data);
+    }
+
+    /** 某个复习项的题（复习页"练一题"用）。 */
+    @GetMapping("/api/v1/review-items/{id}/quiz")
+    public ApiResponse<Map<String, Object>> quizOfItem(@PathVariable Long id) {
+        CurrentUser.Principal me = CurrentUser.require();
+        var questions = quizService.quizOfItem(id, me);
+        return ApiResponse.ok(Map.of(
+                "itemId", id,
+                "questions", questions,
+                "total", questions.size()));
     }
 
     // ================================================================

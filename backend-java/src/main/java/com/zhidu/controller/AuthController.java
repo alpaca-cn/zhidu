@@ -14,6 +14,10 @@ import com.zhidu.service.auth.AuthService;
 import com.zhidu.service.auth.CaptchaService;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.auth.JwtService;
+import com.zhidu.service.auth.LoginThrottleService;
+import com.zhidu.service.auth.TokenRevocationService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 账号接口（docs/08 §3.1）。
@@ -37,15 +41,50 @@ import com.zhidu.service.auth.JwtService;
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
+    private static final String BEARER = "Bearer ";
+
     private final AuthService authService;
     private final JwtService jwtService;
     private final CaptchaService captchaService;
+    private final LoginThrottleService throttle;
+    private final TokenRevocationService revocation;
 
     public AuthController(AuthService authService, JwtService jwtService,
-                          CaptchaService captchaService) {
+                          CaptchaService captchaService, LoginThrottleService throttle,
+                          TokenRevocationService revocation) {
         this.authService = authService;
         this.jwtService = jwtService;
         this.captchaService = captchaService;
+        this.throttle = throttle;
+        this.revocation = revocation;
+    }
+
+    /**
+     * 取客户端真实 IP。
+     *
+     * <p>线上 nginx 反代到 java，{@code getRemoteAddr()} 拿到的是容器网络里
+     * nginx 的地址（172.x），所有人共用一个 IP——限流就变成了"全校连坐，
+     * 5 次错锁所有人"。所以优先读转发头。
+     *
+     * <p>只用<b>第一个</b> {@code X-Forwarded-For}：这是最靠近客户端的地址，
+     * 后面的是代理链。注意这个头客户端可伪造，但限流场景下伪造只能
+     * 绕过自己的锁定，不足以成为攻击面（真正的认证仍然靠密码 + 验证码）。
+     */
+    static String clientIp(HttpServletRequest request) {
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            int comma = xff.indexOf(',');
+            String first = comma > 0 ? xff.substring(0, comma) : xff;
+            String ip = first.trim();
+            if (!ip.isEmpty()) {
+                return ip;
+            }
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
+        return request.getRemoteAddr();
     }
 
     /**
@@ -63,9 +102,17 @@ public class AuthController {
                 "expiresIn", c.expiresIn()));
     }
 
-    /** 注册。密码只进来一次，落库前就变成 BCrypt 哈希。 */
+    /**
+     * 注册。密码只进来一次，落库前就变成 BCrypt 哈希。
+     *
+     * <p><b>按 IP 限流</b>（2026-12-19 补）：注册是唯一能匿名创建资源的接口，
+     * 不限流等于给批量注册垃圾账号留门。限流只针对 IP，不针对用户名——
+     * 用户名在注册前还不存在，没意义。
+     */
     @PostMapping("/register")
-    public ApiResponse<Map<String, Object>> register(@RequestBody Map<String, String> body) {
+    public ApiResponse<Map<String, Object>> register(@RequestBody Map<String, String> body,
+                                                     HttpServletRequest request) {
+        throttle.checkRegister(clientIp(request));
         Long userId = authService.register(
                 body.get("username"),
                 body.get("password"),
@@ -79,11 +126,32 @@ public class AuthController {
      *
      * <p>先验验证码再验密码：验证码错误抛 {@code IllegalArgumentException}
      * → 400 INVALID_ARGUMENT（带具体文案），不走到 {@code AuthService}。
+     *
+     * <p><b>失败计数</b>（2026-12-19 补）：验证码挡自动化，但人工换图继续猜
+     * 是挡不住的。连续失败 5 次锁 10 分钟，成功一次清零。
+     * 注意计数只在"验证码已通过、密码错了"时累加——验证码本身输错
+     * 不该算进密码尝试次数，否则用户手滑打错验证码也会被锁。
      */
     @PostMapping("/login")
-    public ApiResponse<Map<String, Object>> login(@RequestBody Map<String, String> body) {
+    public ApiResponse<Map<String, Object>> login(@RequestBody Map<String, String> body,
+                                                  HttpServletRequest request) {
+        String username = body.get("username");
+        String ip = clientIp(request);
+
+        // 先看是否已锁定：已锁定就别浪费一次验证码，直接 429
+        throttle.checkLogin(username, ip);
+
         captchaService.verify(body.get("captchaId"), body.get("captchaCode"));
-        AuthService.LoginResult r = authService.login(body.get("username"), body.get("password"));
+
+        AuthService.LoginResult r;
+        try {
+            r = authService.login(username, body.get("password"));
+        } catch (AuthService.InvalidCredentialException e) {
+            throttle.recordFailure(username, ip);
+            throw e;
+        }
+        throttle.recordSuccess(username, ip);
+
         return ApiResponse.ok(Map.of(
                 "token", r.token(),
                 "expiresIn", r.expiresIn(),
@@ -118,6 +186,27 @@ public class AuthController {
         data.put("username", me.username());
         data.put("primaryOrg", null);
         return ApiResponse.ok(data);
+    }
+
+    /**
+     * 退出登录：让当前 token 立即失效。
+     *
+     * <p>前端调这个接口之后才删本地凭证。<b>顺序很重要</b>：先删本地再调接口，
+     * 请求就没有 Authorization 头了，服务端不知道该吊销谁。
+     *
+     * <p>即使前端漏调也不会报错——token 到期就会自己失效，这只是让
+     * "退出"更彻底一点。所以这里对失败一律宽容：无论能不能吊销都返回 ok，
+     * 前端不需要为退出登录写错误分支。
+     */
+    @PostMapping("/logout")
+    public ApiResponse<Map<String, Object>> logout(
+            @RequestHeader(name = "Authorization", required = false) String authorization) {
+        String token = null;
+        if (authorization != null && authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
+            token = authorization.substring(BEARER.length()).trim();
+        }
+        boolean revoked = revocation.revoke(token);
+        return ApiResponse.ok(Map.of("revoked", revoked));
     }
 
     /**

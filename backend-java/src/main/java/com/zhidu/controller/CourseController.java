@@ -126,6 +126,37 @@ public class CourseController {
         return ApiResponse.ok(Map.of("ok", true, "mode", "self-join"));
     }
 
+    /**
+     * 用邀请码加入课程（<b>学生自助</b>）。
+     *
+     * <pre>POST /api/v1/courses/join  {"inviteCode":"AB12CD"}</pre>
+     *
+     * <p><b>为什么需要这条独立接口</b>（2026-12-19 补）：
+     * {@code POST /courses/{id}/members} 也能自助加入，但它要求调用方
+     * 知道 courseId。而<b>学生恰恰不知道</b>——他就是靠邀请码进来的，
+     * 手里只有一串 6 位码。原来前端因此无法实现"输入邀请码加入"，
+     * 学生空态写着"请老师把邀请码发给你"却没有输入框。
+     *
+     * <p>路径用 {@code /join} 而不是 {@code /members}：
+     * 这是一次"凭码入课"的动作，语义上不属于某个已知课程的成员集合。
+     * 字面量路径在 Spring 里优先于 {@code /{id}}，不会与课程详情混淆。
+     */
+    @PostMapping("/join")
+    public ApiResponse<Map<String, Object>> joinByCode(@RequestBody Map<String, Object> body) {
+        CurrentUser.Principal me = CurrentUser.require();
+
+        String code = str(body.get("inviteCode"));
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("邀请码不能为空");
+        }
+
+        CourseEntity joined = courseService.joinByCode(code, me);
+        return ApiResponse.ok(Map.of(
+                "ok", true,
+                "courseId", joined.getId(),
+                "name", joined.getName()));
+    }
+
     /** 成员列表。 */
     @GetMapping("/{id}/members")
     public ApiResponse<Map<String, Object>> members(@PathVariable Long id) {

@@ -15,6 +15,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.auth.JwtService;
+import com.zhidu.service.auth.TokenRevocationService;
 
 import io.jsonwebtoken.Claims;
 
@@ -53,18 +54,21 @@ public class WsHub extends TextWebSocketHandler {
     private static final String ATTR_SUBS = "zhidu.subs";
 
     private final JwtService jwtService;
+    private final TokenRevocationService revocation;
     private final RunRegistry registry;
     private final RunControl control;
     private final FrameCodec codec;
     private final WsHeartbeat heartbeat;
 
     public WsHub(JwtService jwtService, RunRegistry registry,
-                 RunControl control, FrameCodec codec, WsHeartbeat heartbeat) {
+                 RunControl control, FrameCodec codec, WsHeartbeat heartbeat,
+                 TokenRevocationService revocation) {
         this.jwtService = jwtService;
         this.registry = registry;
         this.control = control;
         this.codec = codec;
         this.heartbeat = heartbeat;
+        this.revocation = revocation;
     }
 
     // ================================================================
@@ -81,6 +85,14 @@ public class WsHub extends TextWebSocketHandler {
             // 客户端会以为连上了，一直等帧
             log.debug("WS 建连被拒：token 无效 session={}", session.getId());
             session.close(CloseStatus.POLICY_VIOLATION.withReason("invalid token"));
+            return;
+        }
+
+        // 已退出登录的 token 不能再建 WS 连接：同步走吊销表，
+        // 否则 REST 那边 401 了、WS 还能连上收帧，退出就不算退出。
+        if (revocation.isRevoked(claimsOpt.get().getId())) {
+            log.debug("WS 建连被拒：token 已吊销 session={}", session.getId());
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("token revoked"));
             return;
         }
 

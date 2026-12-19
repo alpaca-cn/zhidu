@@ -248,6 +248,42 @@ public class CourseService {
     }
 
     /**
+     * 仅凭邀请码加入课程，返回加入的课程。
+     *
+     * <p>与 {@link #join} 的区别：那个要求带 courseId，这个不需要——
+     * 学生手里只有码。把"码→课程"的查找放在这里，
+     * Controller 就不必先查一遍课程。
+     *
+     * @throws CurrentUser.ForbiddenException 码无效（不区分"码不存在"和"码已失效"）
+     * @throws com.zhidu.service.auth.AuthService.ConflictException 已经是成员
+     */
+    @Transactional
+    public CourseEntity joinByCode(String inviteCode, CurrentUser.Principal me) {
+        String code = inviteCode == null ? "" : inviteCode.trim().toUpperCase();
+        if (code.isEmpty()) {
+            throw new IllegalArgumentException("邀请码不能为空");
+        }
+
+        // 统一文案：区分"码不存在"和"你已经加入"会让人能拿码试探
+        CourseEntity target = courseRepository.findByInviteCode(code)
+                .orElseThrow(() -> new CurrentUser.ForbiddenException("邀请码无效，请向老师确认"));
+
+        if (courseMemberRepository.existsByCourseIdAndUserId(target.getId(), me.userId())) {
+            throw new com.zhidu.service.auth.AuthService.ConflictException(
+                    "你已经是「" + target.getName() + "」的成员");
+        }
+
+        CourseMemberEntity m = new CourseMemberEntity();
+        m.setCourseId(target.getId());
+        m.setUserId(me.userId());
+        m.setRole(CourseMemberEntity.MemberRole.STUDENT);
+        courseMemberRepository.save(m);
+
+        log.info("凭邀请码加入 course={} user={}", target.getId(), me.userId());
+        return target;
+    }
+
+    /**
      * 教师按用户名添加成员（不依赖邀请码）。
      *
      * <p>邀请码适合学生自助加入；教师主动加人时用用户名更直接。

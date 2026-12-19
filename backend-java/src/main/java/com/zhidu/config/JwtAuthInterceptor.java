@@ -12,6 +12,7 @@ import com.zhidu.common.ApiResponse;
 import com.zhidu.common.ApiResponse.ErrorCode;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.auth.JwtService;
+import com.zhidu.service.auth.TokenRevocationService;
 
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,10 +46,12 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
     private static final String BEARER = "Bearer ";
 
     private final JwtService jwtService;
+    private final TokenRevocationService revocation;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public JwtAuthInterceptor(JwtService jwtService) {
+    public JwtAuthInterceptor(JwtService jwtService, TokenRevocationService revocation) {
         this.jwtService = jwtService;
+        this.revocation = revocation;
     }
 
     @Override
@@ -75,6 +78,14 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         if (claimsOpt.isEmpty()) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
                     ErrorCode.UNAUTHENTICATED, "token 无效或已过期");
+            return false;
+        }
+
+        // 退出登录过的 token 即便签名和有效期都正常，也必须拒绝。
+        // 这是"退出"能真正生效的唯一位置——前端删本地凭证不算数。
+        if (revocation.isRevoked(claimsOpt.get().getId())) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    ErrorCode.UNAUTHENTICATED, "登录已失效，请重新登录");
             return false;
         }
 

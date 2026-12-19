@@ -41,8 +41,9 @@ function toggle(): void {
   localStorage.setItem('zhidu_sidebar_collapsed', collapsed.value ? '1' : '0')
 }
 
-function onLogout(): void {
-  logout()
+async function onLogout(): Promise<void> {
+  // 先让服务端吊销 token，再跳登录页；logout() 内部无论成败都会清本地
+  await logout()
   router.push('/login')
 }
 
