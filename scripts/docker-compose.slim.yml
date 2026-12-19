@@ -99,7 +99,7 @@ services:
       TZ: Asia/Shanghai
     volumes:
       - java-files:/data/files
-      expose:
+    expose:
       # 只在内网暴露：外部一律经 nginx 80 反代，宿主不直接开 8081。
       # 否则 8081 明文裸奔，绕过 HTTPS 与 nginx 的鉴权头处理。
       - "8081"
