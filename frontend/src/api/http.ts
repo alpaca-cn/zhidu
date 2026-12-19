@@ -200,6 +200,88 @@ export async function upload<T>(
   return envelope.data
 }
 
+/**
+ * 下载一个文件（接口返回二进制/文本流，不是 JSON 信封）。
+ *
+ * <p><b>为什么不能用 `<a href>` 直接指向接口</b>：接口要 `Authorization` header，
+ * 而 `<a>` / `window.open` 带不了自定义 header，浏览器会拿到 401。
+ * 所以必须 fetch 一次、把流读成 Blob、再造一个临时 objectURL 触发下载。
+ *
+ * <p><b>文件名怎么来的</b>：后端在 `Content-Disposition` 里同时给了
+ * ASCII 兜底名和 RFC 5987 的 `filename*=UTF-8''...`，这里优先读后者
+ * （中文名才不会变成下划线），读不到再退回前者。
+ *
+ * <p>失败时后端仍然返回 JSON 信封（如 403 / 404），所以要先看 content-type。
+ */
+export async function download(
+  path: string,
+  query?: RequestOptions['query'],
+): Promise<{ fileName: string }> {
+  const token = getToken()
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path, query), {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch {
+    throw new ApiError('NETWORK', '连不上服务，请确认后端已启动（8081）', 0)
+  }
+
+  if (res.status === 401) {
+    handleUnauthenticated()
+    throw new ApiError('UNAUTHENTICATED', '登录已过期，请重新登录', 401)
+  }
+
+  const contentType = res.headers.get('Content-Type') || ''
+
+  // 出错时后端给的是 JSON 信封，照常解析并把文案带出来
+  if (!res.ok || contentType.includes('application/json')) {
+    let envelope: ApiEnvelope<unknown> | null = null
+    try {
+      envelope = (await res.json()) as ApiEnvelope<unknown>
+    } catch {
+      // 非 JSON 的错误体（网关错误页），下面用状态码兜底
+    }
+    throw new ApiError(
+      envelope?.code || `HTTP_${res.status}`,
+      envelope?.message || `下载失败（${res.status}）`,
+      res.status,
+    )
+  }
+
+  const fileName = parseFileName(res.headers.get('Content-Disposition')) || 'download'
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.style.display = 'none'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  // 立刻 revoke 在部分浏览器会中断下载，延后一拍
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+
+  return { fileName }
+}
+
+/** 从 Content-Disposition 取文件名，优先 RFC 5987 的 filename*。 */
+function parseFileName(disposition: string | null): string {
+  if (!disposition) return ''
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1])
+    } catch {
+      // 编码坏了就退回下面的普通 filename
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)
+  return plain?.[1] ? plain[1].trim() : ''
+}
+
 /** 把任意异常转成可展示的中文文案。 */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.message

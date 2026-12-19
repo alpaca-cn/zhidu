@@ -13,7 +13,9 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,6 +31,7 @@ import com.zhidu.repository.ChunkRepository;
 import com.zhidu.repository.DocumentRepository;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.course.AuthzService;
+import com.zhidu.service.export.DocumentExportService;
 import com.zhidu.service.parse.DocumentIngestService;
 import com.zhidu.service.parse.ParseService;
 import com.zhidu.service.task.VectorizeJob;
@@ -43,6 +46,7 @@ import com.zhidu.service.task.VectorizeJob;
  * GET    /api/v1/courses/{id}/documents 课程内文档列表
  * POST   /api/v1/documents/{id}/vectorization  触发向量化
  * GET    /api/v1/documents/{id}/preview 按页取解析后的原文（知识库文件预览）
+ * GET    /api/v1/documents/{id}/export?format=markdown|txt  导出为文件下载
  * DELETE /api/v1/documents/{id}         删除
  * </pre>
  *
@@ -61,6 +65,7 @@ public class DocumentController {
     private final ParseService parseService;
     private final VectorizeJob vectorizeJob;
     private final AuthzService authzService;
+    private final DocumentExportService exportService;
 
     /** 单页预览文本上限：防止极端文档（整本扫描成一大页）一次吐出几 MB。 */
     private static final int MAX_PREVIEW_CHARS_PER_PAGE = 8000;
@@ -70,13 +75,15 @@ public class DocumentController {
                               ChunkRepository chunkRepository,
                               ParseService parseService,
                               VectorizeJob vectorizeJob,
-                              AuthzService authzService) {
+                              AuthzService authzService,
+                              DocumentExportService exportService) {
         this.ingestService = ingestService;
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
         this.parseService = parseService;
         this.vectorizeJob = vectorizeJob;
         this.authzService = authzService;
+        this.exportService = exportService;
     }
 
     /**
@@ -212,16 +219,7 @@ public class DocumentController {
         if (doc == null) {
             return ApiResponse.fail(ErrorCode.NOT_FOUND, "文档不存在: " + id);
         }
-
-        CurrentUser.Principal me = CurrentUser.require();
-        boolean allowed = me.isAdmin()
-                || (doc.getOwnerId() != null && doc.getOwnerId().equals(me.userId()))
-                || doc.getScope() == DocumentEntity.Scope.PUBLIC
-                || (doc.getCourseId() != null
-                    && authzService.isCourseMember(doc.getCourseId(), me.userId()));
-        if (!allowed) {
-            throw new CurrentUser.ForbiddenException("不是该课程成员，无权预览这份资料");
-        }
+        requireReadable(doc);
 
         List<ChunkEntity> chunks =
                 chunkRepository.findByDocumentIdOrderByPageNoAscChunkIndexAsc(id);
@@ -261,6 +259,63 @@ public class DocumentController {
         out.put("chunkCount", chunks.size());
         out.put("pages", pages);
         return ApiResponse.ok(out);
+    }
+
+    /**
+     * 导出为 Markdown / 纯文本，直接下载。
+     *
+     * <p><b>为什么不做成 JSON 再让前端拼</b>：导出是"把整份资料带走"，
+     * 走 JSON 等于先把全文加载进浏览器内存再触发下载，大文档会把页面卡住；
+     * 而且浏览器下载能带上原始文件名、能被下载管理器接管、能断点续传。
+     *
+     * <p><b>权限口径与预览完全一致</b>（见 {@link #requireReadable}）：
+     * 能看的人才能导出。这里特意抽成一个方法而不是复制一份判断——
+     * 两套判断迟早会分叉，而分叉的方向总是"其中一处忘了收紧"。
+     *
+     * <p>返回 {@code ResponseEntity} 而不是 {@code ApiResponse}：
+     * 二进制/文本下载不能套 JSON 信封，出错的场景（404/403）仍由
+     * {@code GlobalExceptionHandler} 转成信封返回。
+     */
+    @GetMapping("/api/v1/documents/{id}/export")
+    public ResponseEntity<byte[]> export(@PathVariable Long id,
+                                         @RequestParam(value = "format", required = false) String format) {
+        DocumentEntity doc = documentRepository.findById(id)
+                .orElseThrow(() -> new com.zhidu.common.GlobalExceptionHandler.NotFoundException(
+                        "文档不存在: " + id));
+        requireReadable(doc);
+
+        DocumentExportService.Format fmt = DocumentExportService.parseFormat(format);
+        List<ChunkEntity> chunks =
+                chunkRepository.findByDocumentIdOrderByPageNoAscChunkIndexAsc(id);
+
+        DocumentExportService.ExportResult result = exportService.render(doc, chunks, fmt);
+
+        CurrentUser.Principal me = CurrentUser.get();
+        log.info("导出文档 id={} name={} format={} chars={} by={}",
+                id, doc.getName(), fmt, result.content().length(),
+                me == null ? null : me.userId());
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, result.contentType())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        DocumentExportService.contentDisposition(result.fileName()))
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(result.bytes());
+    }
+
+    /**
+     * 阅读类操作的统一权限判定：预览、导出共用。
+     *
+     * <p>真正的判定在 {@link AuthzService#canReadDocument}——放那里是为了让
+     * 检索侧和读取侧共用同一份语义。这里只负责把 {@code false} 变成 403。
+     *
+     * <p>删除用的是另一套更严的口径（只有上传者和课程教师），别把两者混起来。
+     */
+    private void requireReadable(DocumentEntity doc) {
+        CurrentUser.Principal me = CurrentUser.require();
+        if (!authzService.canReadDocument(doc, me)) {
+            throw new CurrentUser.ForbiddenException("不是该课程成员，无权查看这份资料");
+        }
     }
 
     /**

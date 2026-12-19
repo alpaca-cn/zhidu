@@ -3,7 +3,7 @@
  *
  * 资料库页的数据层：课程列表、文件夹树、文档列表、上传。
  */
-import { request, upload } from './http'
+import { download, request, upload } from './http'
 
 // ---------------- 课程 ----------------
 
@@ -324,4 +324,22 @@ export interface DocumentPreview {
  */
 export async function previewDocument(id: number): Promise<DocumentPreview> {
   return request<DocumentPreview>(`/documents/${id}/preview`)
+}
+
+/** 导出格式。markdown 保留分页标题，txt 是裸文本。 */
+export type ExportFormat = 'markdown' | 'txt'
+
+/**
+ * 导出解析后的原文并触发浏览器下载。
+ *
+ * <p>导的不是原文件（pptx/pdf 没有持久化原始二进制），而是"能被检索到的那部分内容"——
+ * 用户拿到的其实是他真正用得上的东西：可复制、可粘进别的工具、可二次加工。
+ *
+ * <p>权限与预览一致：能看的人才能导出，后端共用同一处判定。
+ */
+export async function exportDocument(
+  id: number,
+  format: ExportFormat = 'markdown',
+): Promise<{ fileName: string }> {
+  return download(`/documents/${id}/export`, { format })
 }

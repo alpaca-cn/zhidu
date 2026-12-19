@@ -30,6 +30,7 @@ import {
   listMembers,
   addMember,
   deleteCourse,
+  exportDocument,
   parentPathOf,
   previewDocument,
   removeMember,
@@ -129,6 +130,30 @@ function closePreview(): void {
 
 function onPreviewKey(ev: KeyboardEvent): void {
   if (ev.key === 'Escape' && previewOpen.value) closePreview()
+}
+
+// ---------------- 导出原文 ----------------
+/** 正在导出的文档 id：按行禁用按钮，避免连点触发多次下载 */
+const exportingId = ref<number | null>(null)
+const exportError = ref('')
+
+/**
+ * 导出解析后的原文（Markdown / txt）。
+ *
+ * 下载走 fetch + Blob 而不是 <a href>：接口要带 Authorization header，
+ * 而 <a> 带不了自定义 header，直接指过去只会拿到 401。
+ */
+async function doExport(doc: DocumentItem, format: 'markdown' | 'txt' = 'markdown'): Promise<void> {
+  if (exportingId.value !== null) return
+  exportingId.value = doc.id
+  exportError.value = ''
+  try {
+    await exportDocument(doc.id, format)
+  } catch (e) {
+    exportError.value = `导出《${doc.name}》失败：${errorText(e)}`
+  } finally {
+    exportingId.value = null
+  }
 }
 
 // ---------------- 新建文件夹 ----------------
@@ -1336,6 +1361,25 @@ onBeforeUnmount(() => {
                     </svg>
                     预览
                   </button>
+                  <!--
+                    导出：能预览的人都能导出（后端共用同一处权限判定）。
+                    导的是解析后的原文，不是原始文件——原始二进制没有持久化。
+                  -->
+                  <button
+                    v-if="d.chunkCount > 0"
+                    type="button"
+                    class="preview-btn"
+                    :disabled="exportingId === d.id"
+                    :title="`把《${d.name}》的原文导出为 Markdown`"
+                    @click="doExport(d, 'markdown')"
+                  >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3.5v11" />
+                      <path d="M7.8 10.6 12 14.8l4.2-4.2" />
+                      <path d="M4.5 17.5v1.6a1.4 1.4 0 0 0 1.4 1.4h12.2a1.4 1.4 0 0 0 1.4-1.4v-1.6" />
+                    </svg>
+                    {{ exportingId === d.id ? '导出中' : '导出' }}
+                  </button>
                   <button
                     v-if="d.vectorStatus === 'FAILED'"
                     type="button"
@@ -1452,9 +1496,31 @@ onBeforeUnmount(() => {
           </div>
 
           <footer class="preview-foot">
-            预览取自解析后的原文切片，页码与问答引用一致
-            <button type="button" class="btn tiny" @click="closePreview">关闭</button>
+            <span class="preview-foot-hint">预览取自解析后的原文切片，页码与问答引用一致</span>
+            <div class="preview-foot-act">
+              <!-- 正在看的这份，就地能导出：已经点了预览，多半就是要带走 -->
+              <button
+                v-if="previewDoc && previewData && previewData.pages.length"
+                type="button"
+                class="btn tiny"
+                :disabled="exportingId === previewDoc.id"
+                @click="doExport(previewDoc, 'markdown')"
+              >
+                {{ exportingId === previewDoc.id ? '导出中…' : '导出 Markdown' }}
+              </button>
+              <button
+                v-if="previewDoc && previewData && previewData.pages.length"
+                type="button"
+                class="btn tiny ghost"
+                :disabled="exportingId === previewDoc.id"
+                @click="doExport(previewDoc, 'txt')"
+              >
+                导为 txt
+              </button>
+              <button type="button" class="btn tiny" @click="closePreview">关闭</button>
+            </div>
           </footer>
+          <p v-if="exportError" class="msg error preview-export-err" role="alert">{{ exportError }}</p>
         </section>
       </div>
     </Teleport>
@@ -2596,6 +2662,37 @@ onBeforeUnmount(() => {
   background: #fff;
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+.preview-foot-hint {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.preview-foot-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* 次要动作（导为 txt）：不抢「导出 Markdown」的视觉重量 */
+.btn.ghost {
+  background: transparent;
+  color: var(--text-2);
+  border-color: transparent;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.preview-export-err {
+  margin: 0;
+  padding: 8px 18px 12px;
+  font-size: 12.5px;
+  background: #fff;
 }
 
 .sr-only {

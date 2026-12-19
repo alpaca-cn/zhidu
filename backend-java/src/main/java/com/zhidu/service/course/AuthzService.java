@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.zhidu.entity.CourseMemberEntity;
+import com.zhidu.entity.DocumentEntity;
 import com.zhidu.entity.FolderEntity;
 import com.zhidu.repository.CourseMemberRepository;
 import com.zhidu.repository.FolderRepository;
@@ -126,6 +127,48 @@ public class AuthzService {
         }
 
         return new SearchFilter(me.userId(), courseIds, folderIds, false);
+    }
+
+    /**
+     * 单份资料能否被阅读（预览原文 / 导出 / 引用点开原文）。
+     *
+     * <p><b>为什么必须收在这里</b>（2026-12-19 补）：预览和导出各自写了一遍
+     * "ADMIN || 上传者 || PUBLIC || 课程成员"，两处都漏了 {@code scope} 的语义——
+     * 于是 {@code scope = PERSONAL}（<b>仅上传者可见</b>）形同虚设：
+     * 上传接口强制 courseId 必填，PERSONAL 文档必定挂在某门课下，
+     * 而"课程成员"这条又完全不看 scope，最终同一门课的全体学生都能读到
+     * 别人的私有资料。让两处判断各自演化，迟早分叉，且总是往松的方向分叉。
+     *
+     * <p>语义与检索侧 {@code MysqlMemorySearchBackend} 严格对齐：
+     * <ul>
+     *   <li>ADMIN：全部可见</li>
+     *   <li>上传者本人：全部可见（含 PERSONAL）</li>
+     *   <li>PUBLIC：登录用户可见</li>
+     *   <li>COURSE：课程成员可见；无 courseId 的遗留数据只有上传者可见
+     *       （D1 时期确实存在 course_id 为 NULL 的数据，不能顺手对所有人放开）</li>
+     *   <li>PERSONAL：只认上传者，课程成员也不行</li>
+     * </ul>
+     */
+    public boolean canReadDocument(DocumentEntity doc, CurrentUser.Principal me) {
+        if (doc == null || me == null) {
+            return false;
+        }
+        if (me.isAdmin()) {
+            return true;
+        }
+        if (doc.getOwnerId() != null && doc.getOwnerId().equals(me.userId())) {
+            return true;
+        }
+        if (doc.getScope() == DocumentEntity.Scope.PUBLIC) {
+            return true;
+        }
+        if (doc.getScope() == DocumentEntity.Scope.PERSONAL) {
+            // 走到这里说明不是上传者本人
+            return false;
+        }
+        // 剩下只有 COURSE
+        return doc.getCourseId() != null
+                && isCourseMember(doc.getCourseId(), me.userId());
     }
 
     /**

@@ -19,9 +19,12 @@ import com.zhidu.common.ApiResponse;
 import com.zhidu.entity.ChunkEntity;
 import com.zhidu.entity.DocumentEntity;
 import com.zhidu.repository.ChunkRepository;
+import com.zhidu.repository.CourseMemberRepository;
 import com.zhidu.repository.DocumentRepository;
+import com.zhidu.repository.FolderRepository;
 import com.zhidu.service.auth.CurrentUser;
 import com.zhidu.service.course.AuthzService;
+import com.zhidu.service.export.DocumentExportService;
 import com.zhidu.service.parse.DocumentIngestService;
 import com.zhidu.service.parse.ParseService;
 import com.zhidu.service.task.VectorizeJob;
@@ -32,19 +35,30 @@ import com.zhidu.service.task.VectorizeJob;
  * <p>用 Mockito 直接驱动 Controller，不依赖数据库：
  * 这个接口的价值全在「页序对不对、同页多切片有没有拼起来、非成员是否 403」，
  * 这些都应该在毫秒级单测里锁住。
+ *
+ * <p>权限判定走<b>真的</b> {@link AuthzService}（只桩掉成员关系仓储），
+ * 这样 PERSONAL 失效这类问题才会被测出来——把 AuthzService 整个 mock 掉的话，
+ * 无论生产代码怎么改，测试都只会老老实实复述 mock 的返回值。
  */
 class DocumentPreviewTest {
 
     private final DocumentRepository docRepo = mock(DocumentRepository.class);
     private final ChunkRepository chunkRepo = mock(ChunkRepository.class);
-    private final AuthzService authz = mock(AuthzService.class);
+    private final CourseMemberRepository memberRepo = mock(CourseMemberRepository.class);
+    private final AuthzService authz =
+            new AuthzService(memberRepo, mock(FolderRepository.class));
     private final DocumentController controller = new DocumentController(
             mock(DocumentIngestService.class), docRepo, chunkRepo,
-            mock(ParseService.class), mock(VectorizeJob.class), authz);
+            mock(ParseService.class), mock(VectorizeJob.class), authz,
+            new DocumentExportService());
 
     @AfterEach
     void clearUser() {
         CurrentUser.clear();
+    }
+
+    private void join(long courseId, long userId) {
+        when(memberRepo.existsByCourseIdAndUserId(courseId, userId)).thenReturn(true);
     }
 
     private static DocumentEntity doc(long id, long ownerId, Long courseId,
@@ -73,7 +87,7 @@ class DocumentPreviewTest {
     void previewAggregatesChunksByPage() {
         CurrentUser.set(new CurrentUser.Principal(2L, "student01", "STUDENT", "同学A"));
         when(docRepo.findById(9L)).thenReturn(Optional.of(doc(9L, 1L, 1L, DocumentEntity.Scope.COURSE)));
-        when(authz.isCourseMember(1L, 2L)).thenReturn(true);
+        join(1L, 2L);
         ChunkEntity noPage = chunk(0, 0, "无页码片段");
         noPage.setPageNo(null);
         when(chunkRepo.findByDocumentIdOrderByPageNoAscChunkIndexAsc(9L)).thenReturn(List.of(
@@ -104,7 +118,7 @@ class DocumentPreviewTest {
     void nonMemberForbidden() {
         CurrentUser.set(new CurrentUser.Principal(3L, "outsider", "STUDENT", "路人"));
         when(docRepo.findById(9L)).thenReturn(Optional.of(doc(9L, 1L, 1L, DocumentEntity.Scope.COURSE)));
-        when(authz.isCourseMember(1L, 3L)).thenReturn(false);
+        // 默认 mock 即 false：3 号不是成员
 
         assertThrows(CurrentUser.ForbiddenException.class, () -> controller.preview(9L));
     }
@@ -118,7 +132,7 @@ class DocumentPreviewTest {
         // 上传者本人（即便已不是成员）
         CurrentUser.set(new CurrentUser.Principal(1L, "teacher01", "TEACHER", "张老师"));
         when(docRepo.findById(9L)).thenReturn(Optional.of(doc(9L, 1L, 1L, DocumentEntity.Scope.COURSE)));
-        when(authz.isCourseMember(1L, 1L)).thenReturn(false);
+        // 1 号已退课：默认 mock 即 false
         assertEquals("OK", controller.preview(9L).code());
 
         // PUBLIC
