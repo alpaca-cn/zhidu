@@ -1,22 +1,19 @@
 <script setup lang="ts">
 /**
- * 资料库：课程 → 文件夹 → 文档，以及上传。归属：M1 保底实现。
+ * 资料库（2026-12-19 改版，参考「文件列表」界面）。
  *
- * 页面要回答三个问题，按这个顺序排：
- *   1. 我在哪门课？（课程切换）
- *   2. 这门课的资料怎么组织？（文件夹树 + 根目录文档）
- *   3. 每份资料什么状态？（解析 / 切片 / 向量化，失败能重试）
+ * 结构：
+ *   左：我的课程（含「公共资料库」）+ 文件夹树
+ *   右：搜索框 + 上传按钮 + 文件表格（文件名 / 大小 / 分段 / 状态 / 可见性 / 时间 / 操作）+ 分页
  *
- * 关于上传的两个取舍：
- *   - **不画假进度条**。上传是同步请求，服务端解析 150 页约 2 秒，
- *     浏览器拿不到字节进度（fetch 不支持 upload progress，要用 XHR）。
- *     与其画个假动画，不如老实显示「正在解析…」并在完成后给出真实耗时。
- *   - **向量化是异步的**。解析完立即返回，向量化在后台跑。
- *     所以文档列表会轮询：只要有 PENDING/PROCESSING 的，每 2 秒拉一次。
- *     向量化完成后停轮询——不需要用户主动刷新。
+ * 关键行为：
+ *   - 任何登录用户（学生或老师）都能上传资料：没有课程时自动归到「个人资料」（仅自己可见），
+ *     有课程时归到当前课程；
+ *   - 公共资料库是所有用户默认加入的课程，预置了 docx/pdf 学习资料；
+ *   - 「预览」打开三栏 PDF 阅读器看原文件（PDF 原件 / PPTX·DOCX 渲染版）；
+ *     没有原文件的旧资料回退到解析文本预览。
  */
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, markRaw, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   createFolder,
   createCourse,
@@ -35,10 +32,11 @@ import {
   previewDocument,
   removeMember,
   revectorize,
-  selfIdOf,
   updateCourse,
   updateFolder,
   uploadDocument,
+  filePreviewUrl,
+  downloadOriginal,
   type CourseBrief,
   type CourseDetail,
   type CourseMember,
@@ -47,41 +45,157 @@ import {
   type FolderNode,
 } from '@/api/course'
 import { cachedUser, type SessionUser } from '@/api/auth'
-import { errorText } from '@/api/http'
+import { errorText, getToken } from '@/api/http'
 import AppShell from '@/components/AppShell.vue'
 
-const router = useRouter()
-
-// ---------------- 会话 ----------------
 const me = ref<SessionUser | null>(cachedUser())
-
 const isTeacher = computed(() => me.value?.role === 'TEACHER' || me.value?.role === 'ADMIN')
 
 // ---------------- 课程 ----------------
 const courses = ref<CourseBrief[]>([])
 const courseId = ref<number | null>(null)
 const courseDetail = ref<CourseDetail | null>(null)
-
-const courseRole = computed(() => {
-  const c = courses.value.find((x) => x.id === courseId.value)
-  return c?.role || ''
-})
-
+const courseRole = computed(() => courses.value.find((c) => c.id === courseId.value)?.role || '')
+const isPublicCourse = computed(() => courseDetail.value?.code === 'PUBLIC')
 const canManage = computed(
-  () => isTeacher.value && (courseRole.value === 'TEACHER' || courseDetail.value?.inviteCode != null),
+  () => isTeacher.value && !isPublicCourse.value && (courseRole.value === 'TEACHER' || courseDetail.value?.inviteCode != null),
 )
 
 // ---------------- 文件夹与文档 ----------------
 const folders = ref<FolderNode[]>([])
-/** 当前选中的文件夹；null = 根目录 */
 const currentFolderId = ref<number | null>(null)
 const documents = ref<DocumentItem[]>([])
-/** folderId -> 该文件夹下的文档（含子文件夹的也一起算，方便展示根目录计数） */
-const documentsByFolder = ref<Record<number, DocumentItem[]>>({})
-
 const loading = ref(false)
 const errorMsg = ref('')
 const notice = ref('')
+
+/** 展平文件夹树（带 depth），供左侧列表用。 */
+function flatten(nodes: FolderNode[], depth = 0): (FolderNode & { depth: number })[] {
+  const out: (FolderNode & { depth: number })[] = []
+  for (const n of nodes) {
+    out.push({ ...n, depth })
+    if (n.children?.length) out.push(...flatten(n.children, depth + 1))
+  }
+  return out
+}
+const flatFolders = computed(() => flatten(folders.value))
+
+// 搜索 + 分页
+const keyword = ref('')
+const page = ref(1)
+const pageSize = ref(10)
+const filteredDocs = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return documents.value.filter((d) => {
+    if (currentFolderId.value !== null && d.folderId !== currentFolderId.value) return false
+    if (!kw) return true
+    return d.name.toLowerCase().includes(kw) || d.ext.toLowerCase().includes(kw)
+  })
+})
+const pagedDocs = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return filteredDocs.value.slice(start, start + pageSize.value)
+})
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredDocs.value.length / pageSize.value)))
+watch([keyword, currentFolderId], () => {
+  page.value = 1
+})
+watch(totalPages, (n) => {
+  if (page.value > n) page.value = n
+})
+
+function fmtSize(n: number): string {
+  if (!n) return '—'
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' K'
+  return (n / 1024 / 1024).toFixed(2) + ' M'
+}
+function fmtTime(t: string): string {
+  return (t || '').replace('T', ' ').slice(0, 16)
+}
+function scopeLabel(s: string): string {
+  return s === 'PUBLIC' ? '公开' : s === 'PERSONAL' ? '私有' : '课程'
+}
+function scopeClass(s: string): string {
+  return s === 'PUBLIC' ? 'pub' : s === 'PERSONAL' ? 'priv' : 'course'
+}
+function md5Short(m?: string): string {
+  return m ? m.slice(0, 8) + '…' : '—'
+}
+
+// ---------------- 加载 ----------------
+async function loadCourses(): Promise<void> {
+  courses.value = await listCourses()
+  // 默认选：上次保存的课程 → 有资料的课程 → 公共资料库 → 第一个
+  const saved = Number(localStorage.getItem('zhidu_course_id'))
+  const byId = (id: number | null) => courses.value.find((c) => c.id === id)
+  if (courseId.value && byId(courseId.value)) return
+  if (byId(saved)) {
+    courseId.value = saved
+  } else {
+    const pub = courses.value.find((c) => c.code === 'PUBLIC')
+    courseId.value = (pub || courses.value[0])?.id ?? null
+  }
+}
+
+async function loadCourseData(): Promise<void> {
+  if (!courseId.value) {
+    documents.value = []
+    folders.value = []
+    courseDetail.value = null
+    return
+  }
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const cid = courseId.value
+    const [detail, docs, tree] = await Promise.all([
+      getCourse(cid),
+      listDocuments(cid),
+      listFolders(cid).catch(() => []),
+    ])
+    courseDetail.value = detail
+    documents.value = docs
+    folders.value = tree
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+function switchCourse(id: number): void {
+  if (courseId.value === id) return
+  courseId.value = id
+  currentFolderId.value = null
+  localStorage.setItem('zhidu_course_id', String(id))
+  lastUpload.value = null
+  void loadCourseData()
+}
+
+// 文档状态自动刷新：有向量化中的就每 2.5s 轮询一次
+let pollTimer: number | null = null
+function stopPoll(): void {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
+function schedulePoll(): void {
+  stopPoll()
+  if (!documents.value.some((d) => d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING')) return
+  pollTimer = window.setTimeout(async () => {
+    try {
+      if (courseId.value) {
+        const docs = await listDocuments(courseId.value)
+        documents.value = docs
+      }
+    } finally {
+      schedulePoll()
+    }
+  }, 2500)
+}
+watch(documents, () => schedulePoll(), { deep: true })
 
 // ---------------- 上传 ----------------
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -90,636 +204,18 @@ const uploadStep = ref('')
 const uploadError = ref('')
 const lastUpload = ref<{ name: string; pageCount: number; chunkCount: number; elapsedMs: number } | null>(null)
 const dragging = ref(false)
-
-// ---------------- 文件预览 ----------------
-const previewOpen = ref(false)
-const previewDoc = ref<DocumentItem | null>(null)
-const previewData = ref<DocumentPreview | null>(null)
-const previewLoading = ref(false)
-const previewError = ref('')
-/** 请求序号：快速连点两份资料时，只认最后一次的结果 */
-let previewSeq = 0
-
-async function openPreview(doc: DocumentItem): Promise<void> {
-  previewOpen.value = true
-  previewDoc.value = doc
-  previewData.value = null
-  previewError.value = ''
-  previewLoading.value = true
-  const seq = ++previewSeq
-  try {
-    const data = await previewDocument(doc.id)
-    if (seq !== previewSeq) return
-    previewData.value = data
-  } catch (e) {
-    if (seq !== previewSeq) return
-    previewError.value = errorText(e)
-  } finally {
-    if (seq === previewSeq) previewLoading.value = false
-  }
-}
-
-function closePreview(): void {
-  previewSeq += 1
-  previewOpen.value = false
-  previewDoc.value = null
-  previewData.value = null
-  previewError.value = ''
-  previewLoading.value = false
-}
-
-function onPreviewKey(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && previewOpen.value) closePreview()
-}
-
-// ---------------- 导出原文 ----------------
-/** 正在导出的文档 id：按行禁用按钮，避免连点触发多次下载 */
-const exportingId = ref<number | null>(null)
-const exportError = ref('')
-
-/**
- * 导出解析后的原文（Markdown / txt）。
- *
- * 下载走 fetch + Blob 而不是 <a href>：接口要带 Authorization header，
- * 而 <a> 带不了自定义 header，直接指过去只会拿到 401。
- */
-async function doExport(doc: DocumentItem, format: 'markdown' | 'txt' = 'markdown'): Promise<void> {
-  if (exportingId.value !== null) return
-  exportingId.value = doc.id
-  exportError.value = ''
-  try {
-    await exportDocument(doc.id, format)
-  } catch (e) {
-    exportError.value = `导出《${doc.name}》失败：${errorText(e)}`
-  } finally {
-    exportingId.value = null
-  }
-}
-
-// ---------------- 新建文件夹 ----------------
-const showFolderForm = ref(false)
-const folderName = ref('')
-const creatingFolder = ref(false)
-
-// ---------------- 编辑文件夹（改名 / 移动 / 删除） ----------------
-/** 正在重命名的文件夹 id；null = 没有在编辑 */
-const renamingId = ref<number | null>(null)
-const renameValue = ref('')
-/** 正在选"移动到哪个文件夹"的 id */
-const movingId = ref<number | null>(null)
-const moveTargetId = ref<number | null>(null)
-const folderBusy = ref(false)
-
-// ---------------- 成员管理 ----------------
-const showMembers = ref(false)
-const members = ref<CourseMember[]>([])
-const loadingMembers = ref(false)
-const memberError = ref('')
-const newMemberName = ref('')
-const newMemberRole = ref<'TEACHER' | 'STUDENT'>('STUDENT')
-const addingMember = ref(false)
-
-/** 正在移除的成员 id（同一时刻只允许一个，避免连点）。 */
-const removingMember = ref<number | null>(null)
-
-/**
- * 这个成员能不能被当前用户移除。
- *
- * 三条规则和后台一致，这里只用来决定按不按钮：
- *   - 教师可以移除学生
- *   - 教师不能移除其他教师（平级无管辖权），管理员可以
- *   - 教师不能移除自己（会让自己教的课失去唯一教师）
- */
-function canRemoveMember(m: CourseMember): boolean {
-  if (!canManage.value) return false
-  if (m.role === 'TEACHER' && me.value?.role !== 'ADMIN') return false
-  if (me.value && m.userId === me.value.id) return false
-  return true
-}
-
-async function askRemoveMember(m: CourseMember): Promise<void> {
-  const yes = window.confirm(`把「${m.name}」移出这门课？\n\nTA 将不再能看到课程资料。`)
-  if (!yes) return
-
-  const cid = courseId.value
-  if (!cid) return
-
-  removingMember.value = m.userId
-  memberError.value = ''
-  try {
-    await removeMember(cid, m.userId)
-    members.value = members.value.filter((x) => x.userId !== m.userId)
-    notice.value = `已移除「${m.name}」`
-    // 只刷新课程详情（成员数变了），不重载文件夹树和文档列表——
-    // 后者会闪一下并丢掉当前选中的文件夹
-    courseDetail.value = await getCourse(cid).catch(() => courseDetail.value)
-  } catch (e) {
-    memberError.value = errorText(e)
-  } finally {
-    removingMember.value = null
-  }
-}
-
-// ---------------- 课程设置（改名 / 删课） ----------------
-/**
- * 课程设置面板。
- *
- * 为什么单独做（2026-12-19 补）：原先课程建好后名字就再也改不了，
- * 建课时打错一个字只能重新建课、重新上传资料——
- * 而资料解析要跑 OCR，可能要好几分钟。
- */
-const showCourseSettings = ref(false)
-const settingsForm = ref({ name: '', term: '', description: '' })
-const savingSettings = ref(false)
-const settingsError = ref('')
-const deletingCourse = ref(false)
-/** 删课时是否连资料一起删。默认 false——有意让用户多想一步。 */
-const forceDelete = ref(false)
-
-function openCourseSettings(): void {
-  const d = courseDetail.value
-  if (!d) return
-  settingsForm.value = {
-    name: d.name || '',
-    term: d.term || '',
-    description: d.description || '',
-  }
-  settingsError.value = ''
-  forceDelete.value = false
-  showCourseSettings.value = true
-}
-
-function closeCourseSettings(): void {
-  showCourseSettings.value = false
-  settingsError.value = ''
-}
-
-async function submitCourseSettings(): Promise<void> {
-  const cid = courseId.value
-  if (!cid) return
-  const name = settingsForm.value.name.trim()
-  if (!name) {
-    settingsError.value = '课程名不能为空'
-    return
-  }
-
-  savingSettings.value = true
-  settingsError.value = ''
-  try {
-    await updateCourse(cid, {
-      name,
-      term: settingsForm.value.term,
-      description: settingsForm.value.description,
-    })
-    courseDetail.value = await getCourse(cid).catch(() => courseDetail.value)
-    // 课程名变了，左上角下拉也要跟着更新
-    const hit = courses.value.find((c) => c.id === cid)
-    if (hit) hit.name = name
-    notice.value = '课程信息已更新'
-    showCourseSettings.value = false
-  } catch (e) {
-    settingsError.value = errorText(e)
-  } finally {
-    savingSettings.value = false
-  }
-}
-
-async function askDeleteCourse(): Promise<void> {
-  const cid = courseId.value
-  if (!cid) return
-  const name = courseDetail.value?.name || '这门课'
-
-  const extra = forceDelete.value
-    ? `\n\n资料会一起删除，且不可恢复。`
-    : ''
-  if (!window.confirm(`删除「${name}」？${extra}\n\n所有成员将不再能访问这门课。`)) return
-
-  deletingCourse.value = true
-  settingsError.value = ''
-  try {
-    await deleteCourse(cid, forceDelete.value)
-    showCourseSettings.value = false
-    courses.value = courses.value.filter((c) => c.id !== cid)
-    // 切到剩下的第一门课（没有就清空，页面会回到空态）
-    courseId.value = courses.value.length ? courses.value[0].id : null
-    if (courseId.value) {
-      localStorage.setItem('zhidu_course_id', String(courseId.value))
-    } else {
-      localStorage.removeItem('zhidu_course_id')
-    }
-    notice.value = `已删除「${name}」`
-    if (courseId.value) {
-      await loadCourseData()
-    } else {
-      // 没有剩下的课了，清干净回到空态（否则会残留上一门课的树和文档）
-      folders.value = []
-      documents.value = []
-      documentsByFolder.value = {}
-      courseDetail.value = null
-      currentFolderId.value = null
-      showMembers.value = false
-      stopPoll()
-    }
-  } catch (e) {
-    // 后端在课程里还有资料时返回 409，错误信息里带份数，直接显示
-    settingsError.value = errorText(e)
-  } finally {
-    deletingCourse.value = false
-  }
-}
-
-// ---------------- 新建课程 ----------------
-const showCourseForm = ref(false)
-const courseForm = ref({ name: '', code: '', term: '2026-2027-1' })
-const creatingCourse = ref(false)
-
-// ---------------- 用邀请码加入课程 ----------------
-/**
- * 加入课程面板。
- *
- * 为什么要这个入口（2026-12-19 补）：后端
- * `POST /courses/{id}/members` 早就支持传 inviteCode 自助加入，
- * `api/course.ts` 里也有 `joinCourse`，但**没有任何页面调用它**。
- * 于是学生空态写着「请老师把课程邀请码发给你」，却根本无处输入——
- * 演示时只能靠种子数据提前把人塞进课程。
- */
-const showJoin = ref(false)
-const joinCode = ref('')
-const joining = ref(false)
-const joinError = ref('')
-
-// ---------------- 删除资料 ----------------
-/**
- * 删除确认。
- *
- * 不弹浏览器原生 confirm 的理由：这里要说清"切片和向量也一起删，
- * 相关内容将无法被问答检索到"，原生 confirm 的文案没法排版。
- * 而且删除是不可逆的，值得一个能看清后果的确认框。
- */
-const deletingDoc = ref<DocumentItem | null>(null)
-const deleteBusy = ref(false)
-
-let pollTimer: number | null = null
-
-// ================================================================
-// 加载
-// ================================================================
-
-async function loadCourses(): Promise<void> {
-  courses.value = await listCourses()
-  if (!courseId.value && courses.value.length) {
-    courseId.value = numberOrNull(localStorage.getItem('zhidu_course_id')) ?? courses.value[0].id
-  }
-}
-
-async function loadCourseData(): Promise<void> {
-  if (!courseId.value) return
-  loading.value = true
-  try {
-    // 文件夹树接口只对教师开放（FolderService.assertCourseTeacher）。
-    // 学生调会 403，所以这里按角色决定要不要请求——不要用 try/catch 吞掉，
-    // 否则教师侧的真 403 会被悄悄忽略。
-    const foldersPromise = canManage.value ? listFolders(courseId.value) : Promise.resolve([])
-    const [tree, docs, detail] = await Promise.all([
-      foldersPromise,
-      listDocuments(courseId.value),
-      getCourse(courseId.value).catch(() => null),
-    ])
-    folders.value = tree
-    documents.value = docs
-    courseDetail.value = detail
-
-    const byFolder: Record<number, DocumentItem[]> = {}
-    for (const d of docs) {
-      const fid = d.folderId || 0
-      ;(byFolder[fid] ||= []).push(d)
-    }
-    documentsByFolder.value = byFolder
-
-    // 当前选中的文件夹如果被删了，退回根目录
-    if (currentFolderId.value && !findFolder(folders.value, currentFolderId.value)) {
-      currentFolderId.value = null
-    }
-    schedulePoll()
-  } catch (e) {
-    errorMsg.value = errorText(e)
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 是否还有在向量化的文档。有则 2 秒后再拉一次。 */
-function hasPendingVectors(): boolean {
-  return documents.value.some(
-    (d) => d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING',
-  )
-}
-
-function schedulePoll(): void {
-  stopPoll()
-  if (!hasPendingVectors()) return
-  pollTimer = window.setTimeout(async () => {
-    try {
-      if (courseId.value) {
-        documents.value = await listDocuments(courseId.value)
-        const byFolder: Record<number, DocumentItem[]> = {}
-        for (const d of documents.value) {
-          const fid = d.folderId || 0
-          ;(byFolder[fid] ||= []).push(d)
-        }
-        documentsByFolder.value = byFolder
-        schedulePoll()
-      }
-    } catch {
-      // 轮询失败不打扰用户；下一次手动刷新会恢复
-    }
-  }, 2000)
-}
-
-function stopPoll(): void {
-  if (pollTimer !== null) {
-    window.clearTimeout(pollTimer)
-    pollTimer = null
-  }
-}
-
-// ================================================================
-// 文件夹
-// ================================================================
-
-/** 递归找文件夹（树是嵌套的，id 可能在任何层）。 */
-function findFolder(nodes: FolderNode[], id: number): FolderNode | null {
-  for (const n of nodes) {
-    if (n.id === id) return n
-    if (n.children?.length) {
-      const hit = findFolder(n.children, id)
-      if (hit) return hit
-    }
-  }
-  return null
-}
-
-/**
- * 当前文件夹的路径面包屑：从根到当前。
- *
- * 用物化路径切，不用 parentId —— 后端 toView() 不返回 parentId
- * （只有 id/name/path/depth/children）。早先这里按 parentId 往上爬，
- * 因为拿到的一直是 undefined，面包屑永远只剩当前一层。
- */
-const breadcrumb = computed<FolderNode[]>(() => {
-  if (!currentFolderId.value) return []
-  const chain: FolderNode[] = []
-  let cur = findFolder(folders.value, currentFolderId.value)
-  while (cur) {
-    chain.unshift(cur)
-    const pp = parentPathOf(cur.path)
-    if (pp === '/') break
-    const pid = selfIdOf(pp)
-    cur = pid != null ? findFolder(folders.value, pid) : null
-  }
-  return chain
-})
-
-const currentDocs = computed<DocumentItem[]>(
-  () => documentsByFolder.value[currentFolderId.value || 0] || [],
-)
-
-/** 根目录下看全部文档，方便一眼确认「这门课到底传了什么」。 */
-const rootAllCount = computed(() => documents.value.length)
-
-function openFolder(id: number | null): void {
-  currentFolderId.value = id
-  notice.value = ''
-  uploadError.value = ''
-}
-
-async function submitFolder(): Promise<void> {
-  if (!courseId.value) return
-  const name = folderName.value.trim()
-  if (!name) {
-    errorMsg.value = '文件夹名不能为空'
-    return
-  }
-  creatingFolder.value = true
-  errorMsg.value = ''
-  try {
-    const r = await createFolder({
-      courseId: courseId.value,
-      parentId: currentFolderId.value,
-      name,
-    })
-    folderName.value = ''
-    showFolderForm.value = false
-    await loadCourseData()
-    openFolder(r.folderId)
-  } catch (e) {
-    errorMsg.value = errorText(e)
-  } finally {
-    creatingFolder.value = false
-  }
-}
-
-/**
- * 树拍平成列表，供侧栏渲染用。
- *
- * 后端返回的是嵌套结构（children），但侧栏要的是"带缩进的平铺列表"——
- * 用 depth 控制缩进比递归组件简单，也不会因为层级深出现嵌套列表的样式问题。
- *
- * 之前的实现直接 v-for 顶层 folders，子文件夹永远不显示
- * （注释里说"用 depth 表达缩进"，但数据源还是顶层的，depth 全是 0）。
- */
-const flatFolders = computed<FolderNode[]>(() => {
-  const out: FolderNode[] = []
-  const walk = (nodes: FolderNode[]): void => {
-    for (const n of nodes) {
-      out.push(n)
-      if (n.children?.length) walk(n.children)
-    }
-  }
-  walk(folders.value)
-  return out
-})
-
-// ================================================================
-// 文件夹编辑（改名 / 移动 / 删除）
-// ================================================================
-
-function startRename(f: FolderNode): void {
-  renamingId.value = f.id
-  renameValue.value = f.name
-  movingId.value = null
-  notice.value = ''
-  errorMsg.value = ''
-}
-
-function cancelRename(): void {
-  renamingId.value = null
-  renameValue.value = ''
-}
-
-async function submitRename(f: FolderNode): Promise<void> {
-  const name = renameValue.value.trim()
-  if (!name) {
-    errorMsg.value = '文件夹名不能为空'
-    return
-  }
-  if (name === f.name) {
-    cancelRename()
-    return
-  }
-  folderBusy.value = true
-  errorMsg.value = ''
-  try {
-    await updateFolder(f.id, { name })
-    cancelRename()
-    await loadCourseData()
-    notice.value = '已重命名'
-  } catch (e) {
-    errorMsg.value = errorText(e)
-  } finally {
-    folderBusy.value = false
-  }
-}
-
-/** 当前文件夹的父级 id（从物化路径推，不依赖后端返回 parentId）。 */
-function parentIdOf(f: FolderNode): number | null {
-  const pp = parentPathOf(f.path)
-  if (pp === '/') return null
-  return selfIdOf(pp)
-}
-
-function startMove(f: FolderNode): void {
-  movingId.value = f.id
-  moveTargetId.value = parentIdOf(f)
-  renamingId.value = null
-  notice.value = ''
-  errorMsg.value = ''
-}
-
-function cancelMove(): void {
-  movingId.value = null
-  moveTargetId.value = null
-}
-
-/**
- * 可以移动到的目标列表。
- *
- * 排除自己和自己的子树 —— 把自己移到自己的子孙下面，物化路径会成环，
- * 树就再也遍历不出来了。后端有校验，但前端不该让用户点到这一步。
- */
-const moveTargets = computed<FolderNode[]>(() => {
-  if (movingId.value == null) return []
-  const self = findFolder(folders.value, movingId.value)
-  if (!self) return flatFolders.value
-  return flatFolders.value.filter((f) => {
-    if (f.id === self.id) return false
-    // 排除自己的子孙：路径以 self.path 开头即是
-    return !f.path.startsWith(self.path)
-  })
-})
-
-async function submitMove(f: FolderNode): Promise<void> {
-  if (moveTargetId.value === parentIdOf(f)) {
-    cancelMove()
-    return
-  }
-  folderBusy.value = true
-  errorMsg.value = ''
-  try {
-    // 注意：这里必须能传 null（表示移到根级），
-    // 所以用 parentId: null 而不是省略字段
-    await updateFolder(f.id, { parentId: moveTargetId.value })
-    cancelMove()
-    await loadCourseData()
-    notice.value = '已移动'
-  } catch (e) {
-    errorMsg.value = errorText(e)
-  } finally {
-    folderBusy.value = false
-  }
-}
-
-async function removeFolder(f: FolderNode): Promise<void> {
-  const count = (documentsByFolder.value[f.id] || []).length
-  const msg = count
-    ? `删除「${f.name}」？\n里面的 ${count} 份文档不会被删除，会移到根目录。`
-    : `删除「${f.name}」？子文件夹会一起删掉。`
-  if (!confirm(msg)) return
-
-  folderBusy.value = true
-  errorMsg.value = ''
-  try {
-    const r = await deleteFolder(f.id)
-    if (currentFolderId.value === f.id) {
-      currentFolderId.value = null
-    }
-    await loadCourseData()
-    notice.value = r.movedDocuments
-      ? `已删除文件夹，${r.movedDocuments} 份文档移到根目录`
-      : '已删除文件夹'
-  } catch (e) {
-    errorMsg.value = errorText(e)
-  } finally {
-    folderBusy.value = false
-  }
-}
-
-// ================================================================
-// 成员管理
-// ================================================================
-
-async function openMembers(): Promise<void> {
-  showMembers.value = true
-  memberError.value = ''
-  if (!courseId.value) return
-  loadingMembers.value = true
-  try {
-    members.value = await listMembers(courseId.value)
-  } catch (e) {
-    memberError.value = errorText(e)
-  } finally {
-    loadingMembers.value = false
-  }
-}
-
-async function submitAddMember(): Promise<void> {
-  const username = newMemberName.value.trim()
-  if (!courseId.value || !username) {
-    memberError.value = '请输入用户名'
-    return
-  }
-  addingMember.value = true
-  memberError.value = ''
-  try {
-    await addMember(courseId.value, username, newMemberRole.value)
-    newMemberName.value = ''
-    members.value = await listMembers(courseId.value)
-    notice.value = '已添加成员'
-  } catch (e) {
-    memberError.value = errorText(e)
-  } finally {
-    addingMember.value = false
-  }
-}
-
-// ================================================================
-// 上传
-// ================================================================
-
 const ACCEPT = '.pptx,.pdf,.docx'
 
 function pickFile(): void {
   uploadError.value = ''
   fileInput.value?.click()
 }
-
 function onFileChosen(ev: Event): void {
   const input = ev.target as HTMLInputElement
   const file = input.files?.[0]
-  input.value = '' // 允许重复选同一个文件
+  input.value = ''
   if (file) void doUpload(file)
 }
-
 function onDrop(ev: DragEvent): void {
   dragging.value = false
   const file = ev.dataTransfer?.files?.[0]
@@ -727,10 +223,10 @@ function onDrop(ev: DragEvent): void {
 }
 
 async function doUpload(file: File): Promise<void> {
-  if (!courseId.value || uploading.value) return
+  if (uploading.value) return
   uploadError.value = ''
   notice.value = ''
-
+  lastUpload.value = null
   const ext = file.name.split('.').pop()?.toLowerCase() || ''
   if (['ppt', 'doc'].includes(ext)) {
     uploadError.value = `.${ext} 是旧格式，请先转成 .${ext === 'ppt' ? 'pptx' : 'docx'} 再上传`
@@ -740,10 +236,10 @@ async function doUpload(file: File): Promise<void> {
     uploadError.value = '只支持 .pptx / .pdf / .docx'
     return
   }
-
   uploading.value = true
   uploadStep.value = `正在解析《${file.name}》…`
   try {
+    // 没有课程就传成个人资料（courseId=null），不再要求先加入课程
     const r = await uploadDocument(file, courseId.value, currentFolderId.value)
     lastUpload.value = {
       name: r.fileName,
@@ -752,7 +248,7 @@ async function doUpload(file: File): Promise<void> {
       elapsedMs: r.elapsedMs,
     }
     uploadStep.value = ''
-    await loadCourseData()
+    if (courseId.value) await loadCourseData()
   } catch (e) {
     uploadError.value = errorText(e)
   } finally {
@@ -772,6 +268,308 @@ async function retryVector(doc: DocumentItem): Promise<void> {
   }
 }
 
+// ---------------- 删除文档 ----------------
+const deletingDoc = ref<DocumentItem | null>(null)
+const deleteBusy = ref(false)
+function askDelete(d: DocumentItem): void {
+  deletingDoc.value = d
+}
+function cancelDelete(): void {
+  deletingDoc.value = null
+}
+async function confirmDelete(): Promise<void> {
+  const d = deletingDoc.value
+  if (!d || deleteBusy.value) return
+  deleteBusy.value = true
+  try {
+    await deleteDocument(d.id)
+    deletingDoc.value = null
+    notice.value = `已删除《${d.name}》`
+    await loadCourseData()
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+// ---------------- 导出 ----------------
+const exportingId = ref<number | null>(null)
+const exportError = ref('')
+async function doExport(doc: DocumentItem, format: 'markdown' | 'txt' = 'markdown'): Promise<void> {
+  if (exportingId.value !== null) return
+  exportingId.value = doc.id
+  exportError.value = ''
+  try {
+    await exportDocument(doc.id, format)
+  } catch (e) {
+    exportError.value = `导出《${doc.name}》失败：${errorText(e)}`
+  } finally {
+    exportingId.value = null
+  }
+}
+async function doDownloadOriginal(doc: DocumentItem): Promise<void> {
+  try {
+    await downloadOriginal(doc.id)
+  } catch (e) {
+    errorMsg.value = `下载原文件失败：${errorText(e)}`
+  }
+}
+
+// ---------------- 预览（三栏 PDF 阅读器） ----------------
+const previewOpen = ref(false)
+const previewDoc = ref<DocumentItem | null>(null)
+/** 'pdf' = 原文件渲染；'text' = 解析文本回退 */
+const previewMode = ref<'pdf' | 'text'>('pdf')
+const previewLoading = ref(false)
+const previewError = ref('')
+const previewData = ref<DocumentPreview | null>(null)
+
+// PDF 状态
+const pdfPages = ref<HTMLCanvasElement | null>(null)
+/**
+ * pdf.js 的 PDFDocumentProxy 带私有字段（#pendingCleanup 等）。
+ * 放进普通 ref 会被 Vue 包成响应式 Proxy，方法里的 this 变成代理，
+ * 读私有字段直接抛 "Cannot read from private field"。
+ * 用 shallowRef + markRaw 保持原始对象，不代理。
+ */
+const pdfDoc = shallowRef<any>(null)
+const pdfPageCount = ref(0)
+const pdfPageNo = ref(1)
+const pdfZoom = ref(1.0)
+const pdfFit = ref<'width' | 'window'>('width')
+const pdfRendering = ref(false)
+const pdfCanvas = ref<HTMLCanvasElement | null>(null)
+let pdfLib: any = null
+let pdfLoadingTask: any = null
+
+async function ensurePdfLib(): Promise<any> {
+  if (pdfLib) return pdfLib
+  const pdfjs = await import('pdfjs-dist')
+  // worker 从 public/ 下的固定路径取（由部署脚本从 node_modules 拷贝，不走 ?url 打包，
+  // 因为 vite 6 对 .mjs?url 会输出 0 字节空模块）
+  pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
+  pdfLib = pdfjs
+  return pdfjs
+}
+
+async function renderPdfPage(): Promise<void> {
+  const canvas = pdfCanvas.value
+  const doc = pdfDoc.value
+  if (!canvas || !doc || pdfRendering.value) return
+  pdfRendering.value = true
+  try {
+    const page = await doc.getPage(pdfPageNo.value)
+    const container = canvas.parentElement
+    const baseVp = page.getViewport({ scale: 1 })
+    let scale = pdfZoom.value
+    if (pdfFit.value === 'width' && container) {
+      scale = (container.clientWidth - 48) / baseVp.width
+    } else if (pdfFit.value === 'window' && container) {
+      scale = Math.min((container.clientWidth - 48) / baseVp.width, (container.clientHeight - 48) / baseVp.height)
+    }
+    scale = Math.max(0.2, Math.min(scale, 4))
+    const vp = page.getViewport({ scale })
+    const dpr = window.devicePixelRatio || 1
+    canvas.width = Math.floor(vp.width * dpr)
+    canvas.height = Math.floor(vp.height * dpr)
+    canvas.style.width = vp.width + 'px'
+    canvas.style.height = vp.height + 'px'
+    const ctx = canvas.getContext('2d')!
+    // pdfjs 6.x 的 RenderParameters 要求显式传 canvas（canvasContext 仅作兼容），
+    // 且传 canvas 时不能再带 canvasContext —— 否则内部读私有字段报
+    // "Cannot read from private field"。
+    await page.render({
+      canvas,
+      viewport: vp,
+      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+    }).promise
+  } catch (e) {
+    previewError.value = '渲染 PDF 失败：' + errorText(e)
+  } finally {
+    pdfRendering.value = false
+  }
+}
+
+async function openPreview(doc: DocumentItem): Promise<void> {
+  previewOpen.value = true
+  previewDoc.value = doc
+  previewMode.value = 'pdf'
+  previewError.value = ''
+  previewData.value = null
+  previewLoading.value = true
+  pdfPageNo.value = 1
+  pdfPageCount.value = 0
+  pdfZoom.value = 1.0
+  pdfFit.value = 'width'
+  try {
+    // 1) 有原文件 → 取 PDF 流，用 pdf.js 渲染
+    if (doc.hasFile) {
+      const resp = await fetch(filePreviewUrl(doc.id), {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      })
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      const buf = await resp.arrayBuffer()
+      const pdfjs = await ensurePdfLib()
+      pdfLoadingTask = pdfjs.getDocument({ data: new Uint8Array(buf) })
+      const loaded = await pdfLoadingTask.promise
+      pdfDoc.value = markRaw(loaded)
+      pdfPageCount.value = loaded.numPages
+      pdfPageNo.value = 1
+      previewLoading.value = false
+      await new Promise((r) => setTimeout(r, 60))
+      await renderPdfPage()
+      return
+    }
+    // 2) 无原文件的旧资料 → 回退解析文本
+    previewMode.value = 'text'
+    previewData.value = await previewDocument(doc.id)
+    previewLoading.value = false
+  } catch (e) {
+    // 原文件渲染失败也回退文本
+    try {
+      previewMode.value = 'text'
+      previewData.value = await previewDocument(doc.id)
+      previewError.value = ''
+    } catch (e2) {
+      previewError.value = errorText(e2)
+    }
+    previewLoading.value = false
+  }
+}
+
+function closePreview(): void {
+  previewOpen.value = false
+  previewDoc.value = null
+  previewData.value = null
+  previewError.value = ''
+  previewLoading.value = false
+  if (pdfLoadingTask) {
+    try {
+      pdfLoadingTask.destroy()
+    } catch {
+      /* ignore */
+    }
+    pdfLoadingTask = null
+  }
+  pdfDoc.value = null
+  pdfPageCount.value = 0
+}
+
+function gotoPage(n: number): void {
+  if (!pdfDoc.value) return
+  pdfPageNo.value = Math.max(1, Math.min(pdfPageCount.value, n))
+  void renderPdfPage()
+}
+function zoomBy(delta: number): void {
+  pdfFit.value = 'window'
+  pdfZoom.value = Math.max(0.4, Math.min(3, +(pdfZoom.value + delta).toFixed(2)))
+  void renderPdfPage()
+}
+function setFit(mode: 'width' | 'window'): void {
+  pdfFit.value = mode
+  pdfZoom.value = 1.0
+  void renderPdfPage()
+}
+function onPreviewKey(ev: KeyboardEvent): void {
+  if (!previewOpen.value) return
+  if (ev.key === 'Escape') closePreview()
+  else if (ev.key === 'ArrowRight' || ev.key === 'PageDown') gotoPage(pdfPageNo.value + 1)
+  else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') gotoPage(pdfPageNo.value - 1)
+}
+function onResize(): void {
+  if (previewOpen.value && previewMode.value === 'pdf' && pdfDoc.value) void renderPdfPage()
+}
+
+/** 切换「PDF 概览 / 原文」：原文 = 解析文本；PDF 概览 = 原文件渲染（无原文件时提示）。 */
+async function switchPreviewTab(mode: 'pdf' | 'text'): Promise<void> {
+  if (previewMode.value === mode || !previewDoc.value) return
+  previewError.value = ''
+  if (mode === 'text') {
+    if (!previewData.value) {
+      previewLoading.value = true
+      try {
+        previewData.value = await previewDocument(previewDoc.value.id)
+      } catch (e) {
+        previewError.value = errorText(e)
+      } finally {
+        previewLoading.value = false
+      }
+    }
+    previewMode.value = 'text'
+  } else {
+    if (!previewDoc.value.hasFile) {
+      previewError.value = '这份资料上传较早，没有保存原文件，无法查看原文件渲染。'
+      return
+    }
+    previewMode.value = 'pdf'
+    await new Promise((r) => setTimeout(r, 60))
+    if (pdfDoc.value) await renderPdfPage()
+  }
+}
+
+// ---------------- 文件夹 ----------------
+const showFolderForm = ref(false)
+const folderName = ref('')
+const creatingFolder = ref(false)
+const renamingId = ref<number | null>(null)
+const renameValue = ref('')
+const folderBusy = ref(false)
+
+function openFolder(id: number | null): void {
+  currentFolderId.value = id
+}
+async function submitFolder(): Promise<void> {
+  if (!courseId.value || !folderName.value.trim()) return
+  creatingFolder.value = true
+  try {
+    await createFolder({ courseId: courseId.value, parentId: currentFolderId.value, name: folderName.value.trim() })
+    folderName.value = ''
+    showFolderForm.value = false
+    await loadCourseData()
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    creatingFolder.value = false
+  }
+}
+function startRename(f: FolderNode): void {
+  renamingId.value = f.id
+  renameValue.value = f.name
+}
+async function submitRename(f: FolderNode): Promise<void> {
+  if (!renameValue.value.trim() || folderBusy.value) return
+  folderBusy.value = true
+  try {
+    await updateFolder(f.id, { name: renameValue.value.trim() })
+    renamingId.value = null
+    await loadCourseData()
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    folderBusy.value = false
+  }
+}
+async function removeFolder(f: FolderNode): Promise<void> {
+  const count = documents.value.filter((d) => d.folderId === f.id).length
+  const msg = count
+    ? `删除「${f.name}」？里面的 ${count} 份文档不会被删除，会移到根目录。`
+    : `删除「${f.name}」？子文件夹会一起删掉。`
+  if (!window.confirm(msg)) return
+  try {
+    const r = await deleteFolder(f.id)
+    if (currentFolderId.value === f.id) currentFolderId.value = null
+    notice.value = r.movedDocuments ? `已删除文件夹，${r.movedDocuments} 份文档移到根目录` : '已删除文件夹'
+    await loadCourseData()
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  }
+}
+
+// ---------------- 建课 / 加课 / 成员 / 设置 ----------------
+const showCourseForm = ref(false)
+const courseForm = ref({ name: '', code: '', term: '2026-2027-1' })
+const creatingCourse = ref(false)
 async function submitCourse(): Promise<void> {
   if (!courseForm.value.name.trim() || !courseForm.value.code.trim()) {
     errorMsg.value = '课程名和课程代码不能为空'
@@ -780,15 +578,12 @@ async function submitCourse(): Promise<void> {
   creatingCourse.value = true
   errorMsg.value = ''
   try {
-    const r = await createCourse({
-      name: courseForm.value.name.trim(),
-      code: courseForm.value.code.trim(),
-      term: courseForm.value.term.trim(),
-    })
+    const r = await createCourse({ name: courseForm.value.name.trim(), code: courseForm.value.code.trim(), term: courseForm.value.term.trim() })
     showCourseForm.value = false
     courseForm.value = { name: '', code: '', term: '2026-2027-1' }
     await loadCourses()
     courseId.value = r.courseId
+    localStorage.setItem('zhidu_course_id', String(r.courseId))
     await loadCourseData()
     notice.value = `课程已创建，邀请码 ${r.inviteCode}（学生凭这个加入）`
   } catch (e) {
@@ -798,20 +593,13 @@ async function submitCourse(): Promise<void> {
   }
 }
 
-// ================================================================
-// 加入课程（学生自助）
-// ================================================================
-
-/**
- * 凭邀请码加入。
- *
- * 成功后**重新拉课程列表并切到新课程**：学生加入的目的就是看资料，
- * 停留在空态等他自己去下拉框里找是不合理的。
- */
+const showJoin = ref(false)
+const joinCode = ref('')
+const joining = ref(false)
+const joinError = ref('')
 async function submitJoin(): Promise<void> {
   const code = joinCode.value.trim().toUpperCase()
   if (!code) return
-
   joining.value = true
   joinError.value = ''
   try {
@@ -830,123 +618,113 @@ async function submitJoin(): Promise<void> {
   }
 }
 
-// ================================================================
-// 删除资料
-// ================================================================
-
-function askDelete(doc: DocumentItem): void {
-  notice.value = ''
-  errorMsg.value = ''
-  deletingDoc.value = doc
-}
-
-function cancelDelete(): void {
-  deletingDoc.value = null
-  deleteBusy.value = false
-}
-
-/**
- * 确认删除。
- *
- * 删完**重拉列表**而不是本地 filter：后端会级联删 chunks，
- * 而且当前文件夹下的计数、根目录总数都要跟着变，
- * 本地删一条容易和真实状态对不上。
- */
-async function confirmDelete(): Promise<void> {
-  const doc = deletingDoc.value
-  if (!doc) return
-
-  deleteBusy.value = true
+const showMembers = ref(false)
+const members = ref<CourseMember[]>([])
+const loadingMembers = ref(false)
+const memberError = ref('')
+const newMemberName = ref('')
+const newMemberRole = ref<'TEACHER' | 'STUDENT'>('STUDENT')
+const addingMember = ref(false)
+const removingMember = ref<number | null>(null)
+async function openMembers(): Promise<void> {
+  if (!courseId.value) return
+  showMembers.value = true
+  loadingMembers.value = true
+  memberError.value = ''
   try {
-    await deleteDocument(doc.id)
-    deletingDoc.value = null
-    await loadCourseData()
-    notice.value = `已删除《${doc.name}》`
+    members.value = await listMembers(courseId.value)
   } catch (e) {
-    errorMsg.value = errorText(e)
+    memberError.value = errorText(e)
   } finally {
-    deleteBusy.value = false
+    loadingMembers.value = false
+  }
+}
+async function submitAddMember(): Promise<void> {
+  if (!courseId.value || !newMemberName.value.trim()) return
+  addingMember.value = true
+  try {
+    await addMember(courseId.value, newMemberName.value.trim(), newMemberRole.value)
+    newMemberName.value = ''
+    members.value = await listMembers(courseId.value)
+  } catch (e) {
+    memberError.value = errorText(e)
+  } finally {
+    addingMember.value = false
+  }
+}
+function canRemoveMember(m: CourseMember): boolean {
+  return canManage.value && m.userId !== me.value?.id
+}
+async function askRemoveMember(m: CourseMember): Promise<void> {
+  if (!courseId.value || removingMember.value !== null) return
+  if (!window.confirm(`把「${m.name}」移出这门课？\n\nTA 将不再能看到课程资料。`)) return
+  removingMember.value = m.userId
+  try {
+    await removeMember(courseId.value, m.userId)
+    members.value = await listMembers(courseId.value)
+    await loadCourseData()
+  } catch (e) {
+    memberError.value = errorText(e)
+  } finally {
+    removingMember.value = null
   }
 }
 
-// ================================================================
-// 展示辅助
-// ================================================================
-
-function fmtSize(bytes: number): string {
-  if (!bytes) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const showCourseSettings = ref(false)
+const settingsForm = ref({ name: '', term: '', description: '' })
+const savingSettings = ref(false)
+const settingsError = ref('')
+function openCourseSettings(): void {
+  if (!courseDetail.value) return
+  settingsForm.value = {
+    name: courseDetail.value.name,
+    term: courseDetail.value.term || '',
+    description: courseDetail.value.description || '',
+  }
+  showCourseSettings.value = true
 }
-
-function fmtTime(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso.replace(' ', 'T'))
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(
-    d.getMinutes(),
-  ).padStart(2, '0')}`
-}
-
-function vectorLabel(s: string): string {
-  switch (s) {
-    case 'PENDING':
-      return '排队中'
-    case 'PROCESSING':
-      return '向量化中'
-    case 'COMPLETED':
-      return '已就绪'
-    case 'FAILED':
-      return '向量化失败'
-    default:
-      return s
+async function submitCourseSettings(): Promise<void> {
+  if (!courseId.value || !settingsForm.value.name.trim()) {
+    settingsError.value = '课程名不能为空'
+    return
+  }
+  savingSettings.value = true
+  try {
+    await updateCourse(courseId.value, {
+      name: settingsForm.value.name.trim(),
+      term: settingsForm.value.term.trim(),
+      description: settingsForm.value.description,
+    })
+    showCourseSettings.value = false
+    await loadCourses()
+    await loadCourseData()
+    notice.value = '课程信息已更新'
+  } catch (e) {
+    settingsError.value = errorText(e)
+  } finally {
+    savingSettings.value = false
   }
 }
-
-function statusLabel(s: string): string {
-  switch (s) {
-    case 'COMPLETED':
-      return '解析完成'
-    case 'PARSING':
-    case 'UPLOADING':
-    case 'MERGING':
-      return '解析中'
-    case 'FAILED':
-      return '解析失败'
-    default:
-      return s
+async function askDeleteCourse(): Promise<void> {
+  if (!courseId.value) return
+  const force = (courseDetail.value?.documentCount ?? 0) > 0
+  if (!window.confirm(force ? `删除课程「${courseDetail.value?.name}」连同 ${courseDetail.value?.documentCount} 份资料？不可恢复。` : `删除课程「${courseDetail.value?.name}」？不可恢复。`)) return
+  try {
+    await deleteCourse(courseId.value, force)
+    showCourseSettings.value = false
+    courseId.value = null
+    localStorage.removeItem('zhidu_course_id')
+    await loadCourses()
+    await loadCourseData()
+    notice.value = '课程已删除'
+  } catch (e) {
+    settingsError.value = errorText(e)
   }
 }
-
-function numberOrNull(v: string | null): number | null {
-  if (!v) return null
-  const n = Number(v)
-  return Number.isFinite(n) ? n : null
-}
-
-function resolveCourseSelection(): void {
-  if (courseId.value) {
-    localStorage.setItem('zhidu_course_id', String(courseId.value))
-  }
-}
-
-// ================================================================
-// 生命周期
-// ================================================================
-
-watch(courseId, async (id) => {
-  if (!id) return
-  resolveCourseSelection()
-  currentFolderId.value = null
-  lastUpload.value = null
-  errorMsg.value = ''
-  notice.value = ''
-  await loadCourseData()
-})
 
 onMounted(async () => {
   window.addEventListener('keydown', onPreviewKey)
+  window.addEventListener('resize', onResize)
   try {
     await loadCourses()
     if (courseId.value) await loadCourseData()
@@ -954,10 +732,10 @@ onMounted(async () => {
     errorMsg.value = errorText(e)
   }
 })
-
 onBeforeUnmount(() => {
   stopPoll()
   window.removeEventListener('keydown', onPreviewKey)
+  window.removeEventListener('resize', onResize)
 })
 </script>
 
@@ -966,1735 +744,1460 @@ onBeforeUnmount(() => {
     <main class="body">
       <div class="head">
         <div>
-          <h1>资料库</h1>
-          <p class="sub">上传课件、教材、习题；系统自动解析、切片并建立向量索引，问答和复习都从这里取原文。</p>
+          <h1>知识库</h1>
+          <p class="sub">课程资料统一管理：上传、解析、切片、向量化，问答与复习都从这里取原文。</p>
         </div>
         <div class="head-actions">
           <button v-if="isTeacher" type="button" class="btn" @click="showCourseForm = !showCourseForm">
             {{ showCourseForm ? '取消建课' : '新建课程' }}
           </button>
-          <button type="button" class="btn primary" :disabled="!courseId || uploading" @click="pickFile">
+          <button type="button" class="btn" @click="showJoin = !showJoin">{{ showJoin ? '取消' : '加入课程' }}</button>
+          <button type="button" class="btn primary" :disabled="uploading" @click="pickFile">
             {{ uploading ? '上传中…' : '上传资料' }}
           </button>
         </div>
       </div>
 
+      <input ref="fileInput" type="file" :accept="ACCEPT" class="sr-only" @change="onFileChosen" />
+
       <!-- 新建课程 -->
       <form v-if="showCourseForm" class="inline-form" @submit.prevent="submitCourse">
         <div class="inline-fields">
-          <label>
-            <span>课程名</span>
-            <input v-model="courseForm.name" type="text" placeholder="例如 操作系统" />
-          </label>
-          <label>
-            <span>课程代码</span>
-            <input v-model="courseForm.code" type="text" placeholder="例如 OS2026" />
-          </label>
-          <label>
-            <span>学期</span>
-            <input v-model="courseForm.term" type="text" placeholder="2026-2027-1" />
-          </label>
+          <label><span>课程名</span><input v-model="courseForm.name" type="text" placeholder="例如 操作系统" /></label>
+          <label><span>课程代码</span><input v-model="courseForm.code" type="text" placeholder="例如 OS2026" /></label>
+          <label><span>学期</span><input v-model="courseForm.term" type="text" placeholder="2026-2027-1" /></label>
         </div>
-        <button type="submit" class="btn primary" :disabled="creatingCourse">
-          {{ creatingCourse ? '创建中…' : '创建并进入' }}
-        </button>
+        <button type="submit" class="btn primary" :disabled="creatingCourse">{{ creatingCourse ? '创建中…' : '创建并进入' }}</button>
       </form>
 
-      <!-- 课程切换 -->
-      <div v-if="courses.length" class="course-bar">
-        <label class="course-pick">
-          <span class="sr-only">选择课程</span>
-          <select v-model="courseId">
-            <option v-for="c in courses" :key="c.id" :value="c.id">
-              {{ c.name }}（{{ c.role === 'TEACHER' ? '教师' : '学生' }}）
-            </option>
-          </select>
-        </label>
-        <span v-if="courseDetail" class="course-meta">
-          {{ courseDetail.teacherName }} · {{ courseDetail.memberCount }} 人 ·
-          {{ courseDetail.documentCount }} 份资料
-        </span>
-        <span v-if="courseDetail?.inviteCode" class="invite">
-          邀请码 <code>{{ courseDetail.inviteCode }}</code>
-        </span>
-        <button
-          v-if="courseId"
-          type="button"
-          class="btn tiny members-btn"
-          @click="openMembers"
-        >
-          成员 {{ courseDetail?.memberCount ?? '' }}
-        </button>
-        <button
-          v-if="canManage"
-          type="button"
-          class="btn tiny"
-          title="改课程名 / 描述 / 学期，或删掉这门课"
-          @click="openCourseSettings"
-        >
-          课程设置
-        </button>
-      </div>
-
-      <!-- 课程设置（教师）：改名 / 改学期 / 改描述 / 删课 -->
-      <section v-if="showCourseSettings" class="members-panel settings-panel">
-        <header class="members-head">
-          <h2>课程设置</h2>
-          <button type="button" class="btn tiny" @click="closeCourseSettings">关闭</button>
-        </header>
-
-        <p v-if="settingsError" class="msg error" role="alert">{{ settingsError }}</p>
-
-        <form class="settings-form" @submit.prevent="submitCourseSettings">
-          <label>
-            <span>课程名</span>
-            <input v-model="settingsForm.name" type="text" :disabled="savingSettings" />
-          </label>
-          <label>
-            <span>学期</span>
-            <input v-model="settingsForm.term" type="text" :disabled="savingSettings" />
-          </label>
-          <label class="wide">
-            <span>课程描述</span>
-            <textarea v-model="settingsForm.description" rows="2" :disabled="savingSettings" />
-          </label>
-          <button type="submit" class="btn primary" :disabled="savingSettings">
-            {{ savingSettings ? '保存中…' : '保存修改' }}
-          </button>
-        </form>
-
-        <div class="danger-zone">
-          <div class="danger-text">
-            <strong>删除课程</strong>
-            <p>
-              不可恢复。课程下还有资料时会被拒绝——请先删资料，
-              或勾选下面的"连同资料一起删"。
-            </p>
-          </div>
-          <div class="danger-actions">
-            <label v-if="(courseDetail?.documentCount ?? 0) > 0" class="force-pick">
-              <input v-model="forceDelete" type="checkbox" />
-              <span>连同 {{ courseDetail?.documentCount }} 份资料一起删</span>
-            </label>
-            <button
-              type="button"
-              class="btn tiny danger"
-              :disabled="deletingCourse"
-              @click="askDeleteCourse"
-            >
-              {{ deletingCourse ? '删除中…' : '删除这门课' }}
-            </button>
-          </div>
+      <!-- 加入课程 -->
+      <form v-if="showJoin" class="inline-form join-form" @submit.prevent="submitJoin">
+        <div class="inline-fields">
+          <label><span>课程邀请码</span><input v-model="joinCode" type="text" maxlength="12" placeholder="例如 OS2026" :disabled="joining" /></label>
         </div>
-      </section>
+        <button type="submit" class="btn primary" :disabled="joining || !joinCode.trim()">{{ joining ? '加入中…' : '加入课程' }}</button>
+        <p v-if="joinError" class="msg error">{{ joinError }}</p>
+      </form>
 
       <p v-if="errorMsg" class="msg error" role="alert">{{ errorMsg }}</p>
       <p v-if="notice" class="msg ok">{{ notice }}</p>
 
-      <!-- 成员管理面板 -->
-      <section v-if="showMembers" class="members-panel">
-        <header class="members-head">
-          <h2>课程成员</h2>
-          <button type="button" class="btn tiny" @click="showMembers = false">关闭</button>
-        </header>
+      <div class="layout">
+        <!-- 左：课程 + 文件夹 -->
+        <aside class="side">
+          <section class="side-block">
+            <h2>我的课程</h2>
+            <ul class="course-list">
+              <li v-for="c in courses" :key="c.id">
+                <button type="button" class="course-item" :class="{ active: c.id === courseId }" @click="switchCourse(c.id)">
+                  <span class="course-icon" :class="{ pub: c.code === 'PUBLIC' }">{{ c.code === 'PUBLIC' ? '公' : c.name.slice(0, 1) }}</span>
+                  <span class="course-text">
+                    <strong>{{ c.name }}</strong>
+                    <small>{{ c.role === 'TEACHER' ? '教师' : '学生' }} · {{ c.term || '—' }}</small>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <p v-if="!courses.length" class="side-empty">还没有课程。点右上角「新建课程」（教师）或「加入课程」。</p>
+          </section>
 
-        <p v-if="loadingMembers" class="members-hint">加载中…</p>
-        <p v-else-if="memberError" class="msg error">{{ memberError }}</p>
-        <ul v-else class="member-list">
-          <li v-for="m in members" :key="m.userId">
-            <span class="member-name">{{ m.name }}</span>
-            <span class="member-role" :class="m.role.toLowerCase()">
-              {{ m.role === 'TEACHER' ? '教师' : '学生' }}
-            </span>
-            <!--
-              教师可以移除学生；自己那一行只有教师看不到移除按钮
-              （教师不能退出自己教的课，后端也会拒，这里不显示避免误导）
-            -->
-            <button
-              v-if="canRemoveMember(m)"
-              type="button"
-              class="member-del"
-              :disabled="removingMember === m.userId"
-              :title="`移除 ${m.name}`"
-              @click="askRemoveMember(m)"
-            >
-              {{ removingMember === m.userId ? '…' : '移除' }}
-            </button>
-          </li>
-          <li v-if="!members.length" class="members-hint">还没有成员</li>
-        </ul>
-
-        <!-- 教师可以直接按用户名加人；学生只能用邀请码自助加入 -->
-        <form v-if="canManage" class="member-add" @submit.prevent="submitAddMember">
-          <input
-            v-model="newMemberName"
-            type="text"
-            placeholder="用户名"
-            :disabled="addingMember"
-          />
-          <select v-model="newMemberRole" :disabled="addingMember">
-            <option value="STUDENT">学生</option>
-            <option value="TEACHER">教师</option>
-          </select>
-          <button type="submit" class="btn tiny primary" :disabled="addingMember">
-            {{ addingMember ? '…' : '添加' }}
-          </button>
-        </form>
-        <p v-else class="members-hint">
-          学生无法直接加人。把上方邀请码发给同学，让他们自行加入。
-        </p>
-      </section>
-
-      <!-- 没有课程 -->
-      <div v-if="!courses.length && !loading" class="empty">
-        <p>你还没有加入任何课程。</p>
-        <p v-if="isTeacher">点右上角「新建课程」开一门，或者让学生把邀请码发给你。</p>
-        <template v-else>
-          <p>请输入老师给你的课程邀请码，加入后就能看到课程资料。</p>
-          <form class="join-form" @submit.prevent="submitJoin">
-            <input
-              v-model="joinCode"
-              type="text"
-              maxlength="12"
-              placeholder="例如 AB12CD"
-              autocomplete="off"
-              :disabled="joining"
-            />
-            <button type="submit" class="btn primary" :disabled="joining || !joinCode.trim()">
-              {{ joining ? '加入中…' : '加入课程' }}
-            </button>
-          </form>
-          <p v-if="joinError" class="msg error">{{ joinError }}</p>
-        </template>
-      </div>
-
-      <template v-else>
-        <div class="workspace">
-          <!-- 左：文件夹树 -->
-          <aside class="tree">
-            <button
-              type="button"
-              class="tree-root"
-              :class="{ active: currentFolderId === null }"
-              @click="openFolder(null)"
-            >
+          <section v-if="courseId" class="side-block">
+            <div class="side-head">
+              <h2>文件夹</h2>
+              <button v-if="canManage" type="button" class="mini-link" @click="showFolderForm = !showFolderForm">{{ showFolderForm ? '取消' : '+ 新建' }}</button>
+            </div>
+            <form v-if="showFolderForm" class="folder-form" @submit.prevent="submitFolder">
+              <input v-model="folderName" type="text" placeholder="文件夹名" :disabled="creatingFolder" />
+              <button type="submit" :disabled="creatingFolder || !folderName.trim()">存</button>
+            </form>
+            <button type="button" class="tree-root" :class="{ active: currentFolderId === null }" @click="openFolder(null)">
               <span>全部资料</span>
-              <small>{{ rootAllCount }}</small>
+              <small>{{ documents.length }}</small>
             </button>
-
-            <p v-if="!folders.length" class="tree-empty">还没有文件夹</p>
-
-            <ul v-else class="tree-list">
+            <ul class="tree-list">
               <li v-for="f in flatFolders" :key="f.id">
-                <!-- 重命名态：输入框替换整行 -->
-                <form
-                  v-if="renamingId === f.id"
-                  class="folder-rename"
-                  :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
-                  @submit.prevent="submitRename(f)"
-                >
-                  <input
-                    v-model="renameValue"
-                    type="text"
-                    :disabled="folderBusy"
-                    autofocus
-                    @keyup.esc="cancelRename"
-                  />
-                  <button type="submit" :disabled="folderBusy">{{ folderBusy ? '…' : '存' }}</button>
-                  <button type="button" :disabled="folderBusy" @click="cancelRename">取消</button>
+                <form v-if="renamingId === f.id" class="folder-form" @submit.prevent="submitRename(f)">
+                  <input v-model="renameValue" type="text" :disabled="folderBusy" />
+                  <button type="submit" :disabled="folderBusy">存</button>
+                  <button type="button" @click="renamingId = null">取消</button>
                 </form>
-
-                <!-- 移动态：选目标文件夹 -->
-                <div
-                  v-else-if="movingId === f.id"
-                  class="folder-move"
-                  :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
-                >
-                  <span class="move-label">移到</span>
-                  <select v-model="moveTargetId" :disabled="folderBusy">
-                    <option :value="null">（根目录）</option>
-                    <option v-for="t in moveTargets" :key="t.id" :value="t.id">
-                      {{ '　'.repeat(t.depth || 0) }}{{ t.name }}
-                    </option>
-                  </select>
-                  <button type="button" :disabled="folderBusy" @click="submitMove(f)">
-                    {{ folderBusy ? '…' : '确定' }}
-                  </button>
-                  <button type="button" :disabled="folderBusy" @click="cancelMove">取消</button>
-                </div>
-
-                <!-- 正常态 -->
                 <div v-else class="tree-row">
-                  <button
-                    type="button"
-                    class="tree-item"
-                    :class="{ active: currentFolderId === f.id }"
-                    :style="{ paddingLeft: `${14 + (f.depth || 0) * 14}px` }"
-                    @click="openFolder(f.id)"
-                  >
-                    <span class="folder-icon" aria-hidden="true">
-                      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4">
-                        <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.5h5.1A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z" />
-                      </svg>
-                    </span>
+                  <button type="button" class="tree-item" :class="{ active: currentFolderId === f.id }" :style="{ paddingLeft: `${10 + f.depth * 14}px` }" @click="openFolder(f.id)">
+                    <span class="folder-ico" aria-hidden="true">📁</span>
                     <span class="folder-name">{{ f.name }}</span>
-                    <small>{{ (documentsByFolder[f.id] || []).length }}</small>
+                    <small>{{ documents.filter((d) => d.folderId === f.id).length }}</small>
                   </button>
-                  <!-- 只有管理权限才出现操作菜单 -->
                   <span v-if="canManage" class="folder-ops">
                     <button type="button" title="重命名" @click.stop="startRename(f)">改</button>
-                    <button type="button" title="移动" @click.stop="startMove(f)">移</button>
                     <button type="button" title="删除" class="danger" @click.stop="removeFolder(f)">删</button>
                   </span>
                 </div>
               </li>
             </ul>
+          </section>
+        </aside>
 
-            <button v-if="canManage" type="button" class="tree-add" @click="showFolderForm = !showFolderForm">
-              {{ showFolderForm ? '取消' : '+ 新建文件夹' }}
-            </button>
-
-            <form v-if="showFolderForm" class="folder-form" @submit.prevent="submitFolder">
-              <input
-                v-model="folderName"
-                type="text"
-                placeholder="文件夹名"
-                :disabled="creatingFolder"
-                @keyup.enter="submitFolder"
-              />
-              <button type="submit" :disabled="creatingFolder">{{ creatingFolder ? '…' : '创建' }}</button>
-            </form>
-          </aside>
-
-          <!-- 右：文档 -->
-          <section class="docs">
-            <div class="crumbs">
-              <button type="button" class="crumb" @click="openFolder(null)">全部资料</button>
-              <template v-for="f in breadcrumb" :key="f.id">
-                <span class="sep">/</span>
-                <button type="button" class="crumb" @click="openFolder(f.id)">{{ f.name }}</button>
-              </template>
+        <!-- 右：文件列表 -->
+        <section class="main-pane">
+          <!-- 当前课程信息条 -->
+          <div v-if="courseDetail" class="course-bar">
+            <div class="course-title">
+              <strong>{{ courseDetail.name }}</strong>
+              <span class="course-meta">{{ courseDetail.teacherName }} · {{ courseDetail.memberCount }} 人 · {{ courseDetail.documentCount }} 份资料</span>
+              <span v-if="courseDetail.inviteCode" class="invite">邀请码 <code>{{ courseDetail.inviteCode }}</code></span>
             </div>
-
-            <!-- 上传投递区 -->
-            <div
-              class="dropzone"
-              :class="{ dragging, busy: uploading }"
-              @dragover.prevent="dragging = true"
-              @dragleave.prevent="dragging = false"
-              @drop.prevent="onDrop"
-            >
-              <input
-                ref="fileInput"
-                type="file"
-                :accept="ACCEPT"
-                class="sr-only"
-                @change="onFileChosen"
-              />
-              <template v-if="uploading">
-                <span class="spinner" aria-hidden="true" />
-                <span>{{ uploadStep || '正在上传并解析…' }}</span>
-              </template>
-              <template v-else>
-                <span class="drop-text">
-                  把课件拖到这里，或
-                  <button type="button" class="link" @click="pickFile">选择文件</button>
-                </span>
-                <small class="drop-hint">支持 .pptx / .pdf / .docx；.ppt 请先转成 .pptx</small>
-              </template>
+            <div class="course-ops">
+              <button type="button" class="btn tiny" @click="openMembers">成员 {{ courseDetail.memberCount }}</button>
+              <button v-if="canManage" type="button" class="btn tiny" @click="openCourseSettings">课程设置</button>
             </div>
+          </div>
 
-            <p v-if="uploadError" class="msg error" role="alert">{{ uploadError }}</p>
-
-            <p v-if="lastUpload" class="msg ok">
-              已入库《{{ lastUpload.name }}》：{{ lastUpload.pageCount }} 页 → {{ lastUpload.chunkCount }} 个切片，
-              解析耗时 {{ lastUpload.elapsedMs }}ms。向量化在后台进行，完成后状态会自动更新。
-            </p>
-
-            <div v-if="loading" class="docs-empty">正在读取资料…</div>
-
-            <div v-else-if="!currentDocs.length" class="docs-empty">
-              <template v-if="currentFolderId">这个文件夹还是空的。</template>
-              <template v-else>还没有资料。把课件拖到上面的区域开始。</template>
-            </div>
-
-            <ul v-else class="doc-list">
-              <li v-for="d in currentDocs" :key="d.id" class="doc">
-                <div class="doc-main">
-                  <span class="ext" :class="d.ext">{{ d.ext || '?' }}</span>
-                  <div class="doc-info">
-                    <span class="doc-name">{{ d.name }}</span>
-                    <span class="doc-meta">
-                      {{ fmtSize(d.sizeBytes) }} · {{ d.chunkCount }} 个切片 · {{ fmtTime(d.createdAt) }}
-                    </span>
-                  </div>
-                </div>
-
-                <div class="doc-status">
-                  <span
-                    class="badge"
-                    :class="{
-                      ok: d.vectorStatus === 'COMPLETED' && d.status === 'COMPLETED',
-                      warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING',
-                      bad: d.vectorStatus === 'FAILED' || d.status === 'FAILED',
-                    }"
-                    :title="d.errorMsg || ''"
-                  >
-                    {{
-                      d.status === 'FAILED'
-                        ? statusLabel(d.status)
-                        : d.vectorStatus === 'COMPLETED'
-                          ? '已就绪'
-                          : vectorLabel(d.vectorStatus)
-                    }}
-                  </span>
-                  <button
-                    v-if="d.status === 'COMPLETED'"
-                    type="button"
-                    class="preview-btn"
-                    :title="`预览《${d.name}》原文`"
-                    @click="openPreview(d)"
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-                      <circle cx="12" cy="12" r="2.8" />
-                    </svg>
-                    预览
-                  </button>
-                  <!--
-                    导出：能预览的人都能导出（后端共用同一处权限判定）。
-                    导的是解析后的原文，不是原始文件——原始二进制没有持久化。
-                  -->
-                  <button
-                    v-if="d.chunkCount > 0"
-                    type="button"
-                    class="preview-btn"
-                    :disabled="exportingId === d.id"
-                    :title="`把《${d.name}》的原文导出为 Markdown`"
-                    @click="doExport(d, 'markdown')"
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 3.5v11" />
-                      <path d="M7.8 10.6 12 14.8l4.2-4.2" />
-                      <path d="M4.5 17.5v1.6a1.4 1.4 0 0 0 1.4 1.4h12.2a1.4 1.4 0 0 0 1.4-1.4v-1.6" />
-                    </svg>
-                    {{ exportingId === d.id ? '导出中' : '导出' }}
-                  </button>
-                  <button
-                    v-if="d.vectorStatus === 'FAILED'"
-                    type="button"
-                    class="link small"
-                    @click="retryVector(d)"
-                  >
-                    重试
-                  </button>
-                  <!--
-                    删除：只有能管理资料的人（教师/管理员）才看得到。
-                    后端 DELETE 目前没做角色校验，前端先按角色收敛入口——
-                    但真正的拦截必须补在后端，这一条已在 TODO 里记着。
-                  -->
-                  <button
-                    v-if="canManage"
-                    type="button"
-                    class="del-btn"
-                    :title="`删除《${d.name}》`"
-                    @click="askDelete(d)"
-                  >
-                    删除
-                  </button>
-                </div>
+          <!-- 成员面板 -->
+          <section v-if="showMembers" class="panel">
+            <header class="panel-head">
+              <h2>课程成员</h2>
+              <button type="button" class="btn tiny" @click="showMembers = false">关闭</button>
+            </header>
+            <p v-if="loadingMembers" class="hint">加载中…</p>
+            <p v-else-if="memberError" class="msg error">{{ memberError }}</p>
+            <ul v-else class="member-list">
+              <li v-for="m in members" :key="m.userId">
+                <span>{{ m.name }}</span>
+                <span class="role-chip">{{ m.role === 'TEACHER' ? '教师' : '学生' }}</span>
+                <button v-if="canRemoveMember(m)" type="button" class="mini-link danger" :disabled="removingMember === m.userId" @click="askRemoveMember(m)">
+                  {{ removingMember === m.userId ? '…' : '移除' }}
+                </button>
               </li>
             </ul>
-
-            <p v-if="currentDocs.some((d) => d.errorMsg)" class="hint-line">
-              失败原因：{{ currentDocs.find((d) => d.errorMsg)?.errorMsg }}
-            </p>
+            <form v-if="canManage" class="member-add" @submit.prevent="submitAddMember">
+              <input v-model="newMemberName" type="text" placeholder="用户名" :disabled="addingMember" />
+              <select v-model="newMemberRole" :disabled="addingMember">
+                <option value="STUDENT">学生</option>
+                <option value="TEACHER">教师</option>
+              </select>
+              <button type="submit" class="btn tiny primary" :disabled="addingMember || !newMemberName.trim()">{{ addingMember ? '…' : '添加' }}</button>
+            </form>
           </section>
-        </div>
-      </template>
-    </main>
 
-    <!-- 删除确认：删除不可逆，值得一个能看清后果的确认框 -->
-    <Teleport to="body">
-      <div
-        v-if="deletingDoc"
-        class="confirm-mask"
-        role="presentation"
-        @click.self="cancelDelete"
-      >
-        <section class="confirm-box" role="dialog" aria-labelledby="del-title">
-          <h2 id="del-title">删除这份资料？</h2>
-          <p class="confirm-name">{{ deletingDoc.name }}</p>
-          <p class="confirm-warn">
-            解析出的所有切片与向量会一起删除，问答将检索不到这份资料的内容。
-            此操作<b>不可恢复</b>，需要重新上传才能恢复。
-          </p>
-          <div class="confirm-foot">
-            <button type="button" class="btn tiny" :disabled="deleteBusy" @click="cancelDelete">
-              取消
-            </button>
-            <button type="button" class="btn tiny danger" :disabled="deleteBusy" @click="confirmDelete">
-              {{ deleteBusy ? '删除中…' : '确认删除' }}
-            </button>
-          </div>
-        </section>
-      </div>
-    </Teleport>
-
-    <!-- 预览弹窗：Teleport 到 body，避免受页面滚动容器/层叠上下文影响 -->
-    <Teleport to="body">
-      <div
-        v-if="previewOpen"
-        class="preview-mask"
-        role="presentation"
-        @click.self="closePreview"
-      >
-        <section
-          class="preview-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="preview-title"
-        >
-          <header class="preview-head">
-            <span class="ext preview-ext" :class="(previewDoc?.ext || previewData?.ext || '')">
-              {{ previewDoc?.ext || previewData?.ext || '?' }}
-            </span>
-            <div class="preview-title-wrap">
-              <h2 id="preview-title">{{ previewDoc?.name || previewData?.name }}</h2>
-              <p class="preview-meta">
-                <template v-if="previewData">
-                  {{ previewData.pageCount }} 页 · {{ previewData.chunkCount }} 个原文切片
-                </template>
-                <template v-else-if="previewLoading">正在读取原文…</template>
-              </p>
+          <!-- 课程设置 -->
+          <section v-if="showCourseSettings" class="panel">
+            <header class="panel-head">
+              <h2>课程设置</h2>
+              <button type="button" class="btn tiny" @click="showCourseSettings = false">关闭</button>
+            </header>
+            <p v-if="settingsError" class="msg error">{{ settingsError }}</p>
+            <form class="settings-form" @submit.prevent="submitCourseSettings">
+              <label><span>课程名</span><input v-model="settingsForm.name" type="text" :disabled="savingSettings" /></label>
+              <label><span>学期</span><input v-model="settingsForm.term" type="text" :disabled="savingSettings" /></label>
+              <label class="wide"><span>课程描述</span><textarea v-model="settingsForm.description" rows="2" :disabled="savingSettings" /></label>
+              <button type="submit" class="btn primary" :disabled="savingSettings">{{ savingSettings ? '保存中…' : '保存修改' }}</button>
+            </form>
+            <div class="danger-zone">
+              <span>删除课程不可恢复。</span>
+              <button type="button" class="btn tiny danger" @click="askDeleteCourse">删除这门课</button>
             </div>
-            <button type="button" class="preview-close" aria-label="关闭预览" title="关闭（Esc）" @click="closePreview">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </header>
+          </section>
 
-          <div class="preview-body">
-            <p v-if="previewLoading" class="preview-state">
+          <!-- 工具栏：搜索 + 上传 -->
+          <div class="toolbar">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" />
+              </svg>
+              <input v-model="keyword" type="search" placeholder="搜索文档名称或格式…" />
+            </div>
+            <div class="toolbar-right">
+              <span class="count">共 {{ filteredDocs.length }} 条</span>
+              <button type="button" class="btn tiny" @click="loadCourseData()">刷新</button>
+              <button type="button" class="btn tiny primary" :disabled="uploading" @click="pickFile">{{ uploading ? '上传中…' : '上传资料' }}</button>
+            </div>
+          </div>
+
+          <!-- 上传提示区 -->
+          <div class="dropzone" :class="{ dragging, busy: uploading }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop">
+            <template v-if="uploading">
               <span class="spinner" aria-hidden="true" />
-              正在加载原文…
-            </p>
-            <p v-else-if="previewError" class="msg error preview-state" role="alert">{{ previewError }}</p>
-            <p v-else-if="previewData && !previewData.pages.length" class="preview-state">
-              这份资料还没有可预览的解析文本（可能在解析中或解析失败）。
-            </p>
-            <template v-else-if="previewData">
-              <article v-for="p in previewData.pages" :key="p.pageNo" class="preview-page">
-                <header class="preview-page-head">
-                  <span class="page-no">第 {{ p.pageNo }} 页</span>
-                  <span v-if="p.truncated" class="page-trunc">本页较长，仅展示前段</span>
-                </header>
-                <pre class="page-text">{{ p.text }}</pre>
-              </article>
+              <span>{{ uploadStep || '正在上传并解析…' }}</span>
+            </template>
+            <template v-else>
+              <span>把课件拖到这里，或 <button type="button" class="link" @click="pickFile">选择文件</button> · 支持 .pptx / .pdf / .docx</span>
+              <small v-if="!courseId">当前未选择课程：上传的资料会进入你的「个人资料」（仅自己可见）</small>
+              <small v-else>上传到「{{ courseDetail?.name }}」{{ currentFolderId ? '的当前文件夹' : '' }} · 也可拖拽</small>
             </template>
           </div>
+          <p v-if="uploadError" class="msg error" role="alert">{{ uploadError }}</p>
+          <p v-if="lastUpload" class="msg ok">
+            已入库《{{ lastUpload.name }}》：{{ lastUpload.pageCount }} 页 → {{ lastUpload.chunkCount }} 个切片，解析耗时 {{ lastUpload.elapsedMs }}ms。向量化在后台进行，完成后状态会自动更新。
+          </p>
 
-          <footer class="preview-foot">
-            <span class="preview-foot-hint">预览取自解析后的原文切片，页码与问答引用一致</span>
-            <div class="preview-foot-act">
-              <!-- 正在看的这份，就地能导出：已经点了预览，多半就是要带走 -->
-              <button
-                v-if="previewDoc && previewData && previewData.pages.length"
-                type="button"
-                class="btn tiny"
-                :disabled="exportingId === previewDoc.id"
-                @click="doExport(previewDoc, 'markdown')"
-              >
-                {{ exportingId === previewDoc.id ? '导出中…' : '导出 Markdown' }}
-              </button>
-              <button
-                v-if="previewDoc && previewData && previewData.pages.length"
-                type="button"
-                class="btn tiny ghost"
-                :disabled="exportingId === previewDoc.id"
-                @click="doExport(previewDoc, 'txt')"
-              >
-                导为 txt
-              </button>
-              <button type="button" class="btn tiny" @click="closePreview">关闭</button>
+          <!-- 文件表格 -->
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th class="col-name">文件名</th>
+                  <th>MD5</th>
+                  <th>文件大小</th>
+                  <th>实际 token / 分段</th>
+                  <th>上传状态</th>
+                  <th>解析状态</th>
+                  <th>是否公开</th>
+                  <th>上传时间</th>
+                  <th class="col-ops">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="loading"><td colspan="9" class="state">正在读取资料…</td></tr>
+                <tr v-else-if="!pagedDocs.length">
+                  <td colspan="9" class="state">
+                    {{ keyword ? '没有匹配的文档' : '还没有资料。把课件拖到上面的区域，或点「上传资料」。' }}
+                  </td>
+                </tr>
+                <tr v-for="d in pagedDocs" v-else :key="d.id">
+                  <td class="col-name">
+                    <span class="ext" :class="d.ext">{{ d.ext || '?' }}</span>
+                    <span class="doc-name" :title="d.name">{{ d.name }}</span>
+                  </td>
+                  <td class="mono">{{ md5Short(d.fileMd5) }}</td>
+                  <td>{{ fmtSize(d.sizeBytes) }}</td>
+                  <td>{{ d.chunkCount }} 段</td>
+                  <td><span class="badge" :class="{ ok: d.status === 'COMPLETED', bad: d.status === 'FAILED', warn: d.status === 'PARSING' || d.status === 'UPLOADING' }">{{ d.status === 'COMPLETED' ? '已完成' : d.status === 'FAILED' ? '失败' : d.status === 'PARSING' ? '解析中' : '上传中' }}</span></td>
+                  <td><span class="badge" :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', bad: d.vectorStatus === 'FAILED' }">{{ d.vectorStatus === 'COMPLETED' ? '已就绪' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '失败' }}</span></td>
+                  <td><span class="scope" :class="scopeClass(d.scope)">{{ scopeLabel(d.scope) }}</span></td>
+                  <td>{{ fmtTime(d.createdAt) }}</td>
+                  <td class="col-ops">
+                    <button v-if="d.status === 'COMPLETED'" type="button" class="op" title="查看原文件" @click="openPreview(d)">预览</button>
+                    <button v-if="d.chunkCount > 0" type="button" class="op" :disabled="exportingId === d.id" title="导出解析文本" @click="doExport(d, 'markdown')">{{ exportingId === d.id ? '导出中' : '导出' }}</button>
+                    <button v-if="d.hasFile" type="button" class="op" title="下载原文件" @click="doDownloadOriginal(d)">下载</button>
+                    <button v-if="d.vectorStatus === 'FAILED'" type="button" class="op" @click="retryVector(d)">重试</button>
+                    <button v-if="canManage || d.ownerId === me?.id" type="button" class="op danger" @click="askDelete(d)">移除</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 分页 -->
+          <div v-if="filteredDocs.length" class="pager">
+            <span class="pager-info">共 {{ filteredDocs.length }} 条 · 第 {{ page }} / {{ totalPages }} 页</span>
+            <div class="pager-btns">
+              <button type="button" :disabled="page <= 1" @click="page--">‹ 上一页</button>
+              <button v-for="n in totalPages" :key="n" type="button" class="pg" :class="{ active: n === page }" @click="page = n">{{ n }}</button>
+              <button type="button" :disabled="page >= totalPages" @click="page++">下一页 ›</button>
+              <select v-model.number="pageSize" class="pg-size">
+                <option :value="10">10 条/页</option>
+                <option :value="20">20 条/页</option>
+                <option :value="50">50 条/页</option>
+              </select>
             </div>
-          </footer>
-          <p v-if="exportError" class="msg error preview-export-err" role="alert">{{ exportError }}</p>
+          </div>
         </section>
       </div>
-    </Teleport>
+
+      <!-- 删除确认 -->
+      <Teleport to="body">
+        <div v-if="deletingDoc" class="modal-mask" role="presentation" @click.self="cancelDelete">
+          <section class="confirm-box" role="dialog" aria-labelledby="del-title">
+            <h2 id="del-title">删除这份资料？</h2>
+            <p class="confirm-name">{{ deletingDoc.name }}</p>
+            <p class="confirm-warn">解析出的所有切片与向量会一起删除，问答将检索不到这份资料的内容。此操作<b>不可恢复</b>。</p>
+            <div class="confirm-foot">
+              <button type="button" class="btn tiny" :disabled="deleteBusy" @click="cancelDelete">取消</button>
+              <button type="button" class="btn tiny danger" :disabled="deleteBusy" @click="confirmDelete">{{ deleteBusy ? '删除中…' : '确认删除' }}</button>
+            </div>
+          </section>
+        </div>
+      </Teleport>
+
+      <!-- 预览：三栏 PDF 阅读器（参考 PDF 预览界面） -->
+      <Teleport to="body">
+        <div v-if="previewOpen" class="pdf-mask" role="presentation" @click.self="closePreview">
+          <section class="pdf-dialog" role="dialog" aria-modal="true" aria-label="文件预览">
+            <!-- 左：文件信息 -->
+            <aside class="pdf-left">
+              <div class="pdf-file-head">
+                <span class="pdf-file-ico" :class="previewDoc?.ext">{{ (previewDoc?.ext || '?').toUpperCase() }}</span>
+                <div class="pdf-file-meta">
+                  <strong :title="previewDoc?.name">{{ previewDoc?.name }}</strong>
+                  <small>{{ previewDoc?.ext?.toUpperCase() }} · {{ fmtSize(previewDoc?.sizeBytes || 0) }}</small>
+                </div>
+              </div>
+              <div class="pdf-left-actions">
+                <button type="button" class="pdf-btn primary" @click="previewDoc && doDownloadOriginal(previewDoc)">下载</button>
+                <button type="button" class="pdf-btn" @click="closePreview">关闭</button>
+              </div>
+              <h3>概览</h3>
+              <p class="pdf-desc">
+                {{ previewMode === 'pdf' ? '原文件渲染预览，保留原始版式与图片；可翻页、缩放，或下载原文件。' : '该资料未保存原文件，以下为解析后的原文文本。' }}
+              </p>
+              <div class="pdf-tabs">
+                <button type="button" :class="{ active: previewMode === 'pdf' }" @click="switchPreviewTab('pdf')">PDF 概览</button>
+                <button type="button" :class="{ active: previewMode === 'text' }" @click="switchPreviewTab('text')">原文</button>
+              </div>
+              <ul class="page-list">
+                <li v-for="n in (previewMode === 'pdf' ? pdfPageCount : (previewData?.pages.length || 0))" :key="n">
+                  <button type="button" class="page-card" :class="{ active: previewMode === 'pdf' && n === pdfPageNo }" @click="previewMode === 'pdf' && gotoPage(n)">
+                    <span class="page-card-no">P{{ n }}</span>
+                    <span class="page-card-text">
+                      <b>第 {{ n }} 页</b>
+                      <small>{{ previewMode === 'pdf' ? '点击查看此页' : (previewData?.pages[n - 1]?.text || '').slice(0, 36) }}</small>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </aside>
+
+            <!-- 右：PDF 渲染区 -->
+            <main class="pdf-main">
+              <p v-if="previewLoading" class="pdf-state"><span class="spinner" aria-hidden="true" /> 正在加载原文件…</p>
+              <p v-else-if="previewError" class="pdf-state error">{{ previewError }}</p>
+              <template v-else-if="previewMode === 'pdf'">
+                <div class="pdf-toolbar">
+                  <div class="pdf-tool-group">
+                    <button type="button" class="pdf-tool" :disabled="pdfPageNo <= 1" @click="gotoPage(pdfPageNo - 1)" title="上一页">‹</button>
+                    <span class="pdf-tool-text">第 {{ pdfPageNo }} 页 / {{ pdfPageCount }} 页</span>
+                    <button type="button" class="pdf-tool" :disabled="pdfPageNo >= pdfPageCount" @click="gotoPage(pdfPageNo + 1)" title="下一页">›</button>
+                  </div>
+                  <div class="pdf-tool-group">
+                    <button type="button" class="pdf-tool" @click="zoomBy(-0.15)" title="缩小">−</button>
+                    <span class="pdf-tool-text">{{ Math.round((pdfFit === 'width' ? 100 : pdfZoom * 100)) }}%</span>
+                    <button type="button" class="pdf-tool" @click="zoomBy(0.15)" title="放大">＋</button>
+                  </div>
+                  <div class="pdf-tool-group">
+                    <button type="button" class="pdf-tool text" :class="{ active: pdfFit === 'window' }" @click="setFit('window')">适合窗口</button>
+                    <button type="button" class="pdf-tool text" :class="{ active: pdfFit === 'width' }" @click="setFit('width')">适宽</button>
+                  </div>
+                </div>
+                <div ref="pdfPages" class="pdf-stage" @wheel.ctrl.prevent="zoomBy($event.deltaY < 0 ? 0.15 : -0.15)">
+                  <canvas ref="pdfCanvas" class="pdf-canvas" />
+                </div>
+              </template>
+              <template v-else>
+                <div class="pdf-toolbar">
+                  <span class="pdf-tool-text">{{ previewData?.pageCount ?? 0 }} 页 · {{ previewData?.chunkCount ?? 0 }} 个原文切片（解析文本）</span>
+                </div>
+                <div class="text-stage">
+                  <p v-if="!previewData?.pages.length" class="pdf-state">这份资料还没有可预览的解析文本。</p>
+                  <article v-for="p in previewData?.pages || []" :key="p.pageNo" class="text-page">
+                    <header><span>第 {{ p.pageNo }} 页</span><small v-if="p.truncated">本页较长，仅展示前段</small></header>
+                    <pre>{{ p.text }}</pre>
+                  </article>
+                </div>
+              </template>
+              <footer class="pdf-foot">
+                <span class="pdf-foot-hint">预览取自上传的原文件，页码与问答引用一致</span>
+                <div class="pdf-foot-act">
+                  <button v-if="previewDoc && previewDoc.chunkCount > 0" type="button" class="btn tiny" :disabled="exportingId === previewDoc.id" @click="doExport(previewDoc, 'markdown')">{{ exportingId === previewDoc.id ? '导出中…' : '导出 Markdown' }}</button>
+                  <button v-if="previewDoc && previewDoc.chunkCount > 0" type="button" class="btn tiny ghost" :disabled="exportingId === previewDoc.id" @click="doExport(previewDoc, 'txt')">导为 txt</button>
+                  <button type="button" class="btn tiny" @click="closePreview">关闭</button>
+                </div>
+              </footer>
+            </main>
+          </section>
+        </div>
+      </Teleport>
+    </main>
   </AppShell>
 </template>
 
 <style scoped>
-/* ---------- 主体 ---------- */
 .body {
-  max-width: 1120px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 30px 32px 64px;
+  padding: 28px 28px 60px;
 }
-
 .head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
-
 .head h1 {
   font-size: 27px;
-  margin: 0 0 9px;
+  margin: 0 0 8px;
   letter-spacing: -0.02em;
   color: var(--text);
 }
-
 .sub {
   margin: 0;
-  max-width: 62ch;
+  max-width: 64ch;
   font-size: 13.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
-
 .head-actions {
   display: flex;
   gap: 8px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-
 .btn {
   padding: 8px 14px;
+  border-radius: 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
+  background: #fff;
+  color: var(--text-2);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 600;
   cursor: pointer;
   font-family: inherit;
-  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  white-space: nowrap;
 }
-
 .btn:hover:not(:disabled) {
-  border-color: var(--text-3);
   background: var(--surface-2);
+  color: var(--text);
 }
-
 .btn.primary {
-  background: var(--accent-600);
-  border-color: var(--accent-600);
+  border: 0;
+  background: linear-gradient(135deg, #5961f6, #646cff 60%, #8b8cff);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(74, 82, 217, 0.28);
+  box-shadow: 0 6px 16px rgba(100, 108, 255, 0.28);
 }
-
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-700);
-  border-color: var(--accent-700);
-  border-color: var(--accent-700);
+.btn.tiny {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
 }
-
+.btn.danger {
+  color: #c0453a;
+  border-color: rgba(192, 69, 58, 0.3);
+  background: #fff;
+}
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: default;
 }
-
-/* ---------- 建课表单 ---------- */
 .inline-form {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
-  padding: 16px;
-  margin-bottom: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
   background: var(--surface);
-  box-shadow: var(--shadow-1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
-
 .inline-fields {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
   flex: 1;
 }
-
 .inline-fields label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  flex: 1;
-}
-
-.inline-fields span {
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: 12px;
   color: var(--text-2);
 }
-
-.inline-fields input {
-  padding: 8px 10px;
+.inline-fields input,
+.folder-form input,
+.member-add input,
+.member-add select,
+.settings-form input,
+.settings-form textarea {
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.inline-fields input:focus {
-  outline: none;
-  border-color: var(--accent-500);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 16%, transparent);
-}
-
-/* ---------- 课程条 ---------- */
-.course-bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 11px 15px;
-  margin-bottom: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-  font-size: 13px;
-}
-
-.course-pick select {
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.course-meta {
-  color: var(--text-2);
-}
-
-.invite {
-  color: var(--text-2);
-}
-
-.invite code {
-  margin-left: 4px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--accent-50);
-  border: 1px solid var(--accent-100);
-  color: var(--accent-700);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-}
-
-/* ---------- 消息 ---------- */
-.msg {
-  margin: 0 0 14px;
-  padding: 11px 14px;
   border-radius: 8px;
   font-size: 13px;
-  line-height: 1.6;
+  color: var(--text);
+  background: #fff;
+  outline: none;
+  font-family: inherit;
 }
-
+.settings-form textarea {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.inline-fields input:focus,
+.folder-form input:focus {
+  border-color: var(--accent-600);
+}
+.msg {
+  margin: 0 0 12px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 13px;
+}
 .msg.error {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
+  background: #fbeae7;
+  color: #b0342a;
+  border: 1px solid rgba(176, 52, 42, 0.16);
 }
-
 .msg.ok {
-  color: var(--ok);
-  background: var(--ok-bg);
-  border: 1px solid color-mix(in srgb, var(--ok) 20%, transparent);
+  background: #e4f4ea;
+  color: #1a8f5c;
+  border: 1px solid rgba(26, 143, 92, 0.16);
 }
-
-/* ---------- 工作区 ---------- */
-.workspace {
+.layout {
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 250px 1fr;
+  gap: 18px;
   align-items: start;
 }
-
-.tree {
-  position: sticky;
-  top: 24px;
+.side {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+  gap: 14px;
 }
-
-.tree-root,
-.tree-item {
+.side-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+}
+.side-block h2 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-3);
+  letter-spacing: 0.06em;
+}
+.side-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 8px 10px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.side-head h2 {
+  margin: 0;
+}
+.mini-link {
   border: 0;
-  border-radius: 7px;
+  background: none;
+  color: var(--accent-700);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+}
+.mini-link.danger {
+  color: #c0453a;
+}
+.course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.course-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 11px;
   background: transparent;
-  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.14s;
+}
+.course-item:hover {
+  background: var(--surface-2);
+}
+.course-item.active {
+  background: var(--accent-50);
+  box-shadow: inset 0 0 0 1px rgba(100, 108, 255, 0.25);
+}
+.course-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: linear-gradient(140deg, #e4e6ff, #c9ccff);
+  color: var(--accent-700);
   font-size: 13px;
+  font-weight: 700;
+}
+.course-icon.pub {
+  background: linear-gradient(140deg, #ffe7c2, #ffd08a);
+  color: #9a5b00;
+}
+.course-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.course-text strong {
+  font-size: 13.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.course-text small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.side-empty {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.folder-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.folder-form input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font-size: 12px;
+}
+.folder-form button {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.tree-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  font-family: inherit;
+}
+.tree-root.active {
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-weight: 600;
+}
+.tree-root small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.tree-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+}
+.tree-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
   font-family: inherit;
   text-align: left;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
 }
-
-.tree-root {
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.tree-root small,
-.tree-item small {
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tree-root:hover,
 .tree-item:hover {
   background: var(--surface-2);
 }
-
-.tree-root.active,
 .tree-item.active {
   background: var(--accent-50);
   color: var(--accent-700);
   font-weight: 600;
 }
-
-.tree-root.active small,
-.tree-item.active small {
-  color: var(--accent-600);
+.folder-ico {
+  font-size: 12px;
 }
-
-.folder-icon {
-  display: inline-flex;
-  color: var(--text-3);
-  flex-shrink: 0;
-}
-
-.tree-item.active .folder-icon {
-  color: var(--accent-600);
-}
-
 .folder-name {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.tree-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.tree-item small {
+  font-size: 11px;
+  color: var(--text-3);
 }
-
-/* ---------- 文件夹行：条目 + 右侧操作 ---------- */
-.tree-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.tree-row .tree-item {
-  flex: 1;
-  min-width: 0;
-}
-
-/*
- * 操作按钮默认不显示，hover 或键盘聚焦时出现。
- * 常驻显示会让树看起来很吵（每个文件夹三个按钮），
- * 但完全隐藏又不好发现——所以用 hover + focus-within 兼顾。
- */
 .folder-ops {
   display: flex;
-  gap: 1px;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 0.12s;
+  gap: 2px;
+  padding-right: 4px;
 }
-
-.tree-row:hover .folder-ops,
-.tree-row:focus-within .folder-ops {
-  opacity: 1;
-}
-
 .folder-ops button {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 10.5px;
-  font-family: inherit;
-  line-height: 1;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--text-3);
   cursor: pointer;
+  padding: 2px 3px;
+  font-family: inherit;
 }
-
-.folder-ops button:hover {
-  border-color: var(--text-3);
-  color: var(--text);
+.folder-ops button.danger {
+  color: #c0453a;
 }
-
-.folder-ops button.danger:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-/* ---------- 重命名 / 移动 的内联表单 ---------- */
-.folder-rename,
-.folder-move {
+.main-pane {
+  min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-top: 3px;
-  padding-bottom: 3px;
-  padding-right: 6px;
+  flex-direction: column;
+  gap: 12px;
 }
-
-.folder-rename input {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 7px;
-  border: 1px solid var(--accent-500);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-}
-
-.folder-rename button,
-.folder-move button {
-  flex-shrink: 0;
-  padding: 3px 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 11.5px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.folder-rename button[type='submit'],
-.folder-move button:first-of-type {
-  border-color: var(--accent-600);
-  background: var(--accent-600);
-  color: #fff;
-}
-
-.folder-move .move-label {
-  flex-shrink: 0;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-
-.folder-move select {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 5px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 11.5px;
-  font-family: inherit;
-}
-
-/* ---------- 成员管理 ---------- */
-.members-btn {
-  margin-left: auto;
-}
-
-.members-panel {
-  margin-bottom: 18px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-}
-
-.members-head {
+.course-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
-
-.members-head h2 {
+.course-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.course-title strong {
+  font-size: 16px;
+  color: var(--text);
+}
+.course-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.invite {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.invite code {
+  font-family: var(--font-mono);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-weight: 700;
+}
+.course-ops {
+  display: flex;
+  gap: 6px;
+}
+.panel {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.panel-head h2 {
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
+  color: var(--text);
 }
-
 .member-list {
   list-style: none;
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   padding: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
 }
-
 .member-list li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  font-size: 12.5px;
-}
-
-.member-role {
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 10.5px;
-  background: var(--surface-2);
-  color: var(--text-2);
-}
-
-.member-role.teacher {
-  background: var(--accent-100);
-  color: var(--accent-700);
-}
-
-/* 移除成员：默认低调，hover 才显红——避免在一排人头里抢注意力 */
-.member-del {
-  margin-left: 2px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-3);
-  font-size: 11px;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.member-del:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
-}
-
-.member-del:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ---------- 课程设置 ---------- */
-.settings-panel {
-  border-color: color-mix(in srgb, var(--accent-500) 20%, var(--line));
-}
-
-.settings-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.settings-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-.settings-form label.wide {
-  grid-column: 1 / -1;
-}
-
-.settings-form input,
-.settings-form textarea {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-family: inherit;
-  resize: vertical;
-}
-
-.settings-form input:focus,
-.settings-form textarea:focus {
-  outline: none;
-  border-color: var(--accent-400);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 12%, transparent);
-}
-
-.settings-form button[type='submit'] {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
-/* 危险区：视觉上明确隔开，让人知道这块和其它表单不一样 */
-.danger-zone {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--line));
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--danger) 4%, var(--surface));
-}
-
-.danger-text strong {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--danger);
-}
-
-.danger-text p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-2);
-  max-width: 46ch;
-}
-
-.danger-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   gap: 8px;
-  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--text);
 }
-
-.force-pick {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-2);
-  cursor: pointer;
-  max-width: 20ch;
-  line-height: 1.4;
+.role-chip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
 }
-
-.btn.danger {
-  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-  color: var(--danger);
-}
-
-.btn.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-}
-
-@media (max-width: 720px) {
-  .settings-form {
-    grid-template-columns: 1fr;
-  }
-  .danger-zone {
-    flex-direction: column;
-  }
-  .danger-actions {
-    align-items: flex-start;
-    width: 100%;
-  }
-}
-
-.members-hint {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-2);
-  line-height: 1.6;
-}
-
 .member-add {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
-
-.member-add input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-}
-
-.member-add select {
-  padding: 5px 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-}
-
-.tree-empty {
-  margin: 4px 0 8px;
-  padding: 0 10px;
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-
-.tree-add {
-  margin-top: 8px;
-  padding: 6px 10px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.tree-add:hover {
-  border-color: var(--accent-500);
-  color: var(--accent-700);
-}
-
-.folder-form {
+.settings-form {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
 }
-
-.folder-form input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
 }
-
-.folder-form input:focus {
-  outline: none;
-  border-color: var(--accent-500);
+.settings-form label.wide {
+  flex: 1 1 100%;
 }
-
-.folder-form button {
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--accent-600);
-  color: #fff;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-/* ---------- 文档区 ---------- */
-.docs {
-  min-width: 0;
-}
-
-.crumbs {
+.danger-zone {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
-  font-size: 12.5px;
-}
-
-.crumb {
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-2);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.crumb:last-child {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.crumb:hover {
-  color: var(--accent-700);
-}
-
-.sep {
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
   color: var(--text-3);
-  opacity: 0.7;
 }
-
+.hint {
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin: 0 0 8px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search-box {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.search-box svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+}
+.search-box input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text);
+  background: #fff;
+  outline: none;
+}
+.search-box input:focus {
+  border-color: var(--accent-600);
+  box-shadow: 0 0 0 3px rgba(100, 108, 255, 0.12);
+}
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.count {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
 .dropzone {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 26px 16px;
-  margin-bottom: 14px;
+  gap: 4px;
+  padding: 16px;
   border: 1.5px dashed var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  color: var(--text-2);
   text-align: center;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
-
-.dropzone:hover {
-  border-color: var(--accent-400);
-  background: color-mix(in srgb, var(--accent-50) 55%, var(--surface));
-}
-
 .dropzone.dragging {
-  border-color: var(--accent-500);
+  border-color: var(--accent-600);
   background: var(--accent-50);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-500) 12%, transparent);
 }
-
-.dropzone.busy {
-  border-style: solid;
-  border-color: var(--accent-400);
-}
-
-.drop-text {
-  font-size: 13.5px;
-  color: var(--text);
-}
-
-.drop-hint {
-  font-size: 12px;
+.dropzone small {
+  font-size: 11.5px;
   color: var(--text-3);
 }
-
 .link {
-  padding: 0;
   border: 0;
-  background: transparent;
+  background: none;
   color: var(--accent-700);
-  font-size: inherit;
-  font-family: inherit;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0;
 }
-
-.link.small {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
-.link:hover {
-  color: var(--accent-600);
-}
-
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid var(--accent-100);
+  border: 2px solid var(--accent-200);
   border-top-color: var(--accent-600);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
+  display: inline-block;
 }
-
 @keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  to { transform: rotate(360deg); }
 }
-
-.docs-empty {
-  padding: 30px 16px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-lg);
+.table-wrap {
+  overflow-x: auto;
   background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  min-width: 980px;
+}
+.tbl th {
+  text-align: left;
+  padding: 10px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  background: var(--surface-2);
+}
+.tbl td {
+  padding: 10px 10px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.tbl tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tbl tbody tr:hover td {
+  background: rgba(100, 108, 255, 0.03);
+}
+.tbl .state {
   text-align: center;
-  font-size: 13.5px;
+  color: var(--text-3);
+  padding: 34px 0;
+  font-size: 13px;
+}
+.col-name {
+  min-width: 240px;
+  max-width: 380px;
+}
+.doc-name {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 300px;
+}
+.ext {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  background: #8b88a8;
+  margin-right: 7px;
+  vertical-align: middle;
+  letter-spacing: 0.02em;
+}
+.ext.pptx { background: #e8734a; }
+.ext.pdf { background: #e0565b; }
+.ext.docx { background: #4f7df3; }
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge.ok { background: #e4f4ea; color: #1a8f5c; }
+.badge.warn { background: #fdf1dd; color: #b97a12; }
+.badge.bad { background: #fbeae7; color: #b0342a; }
+.scope {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.scope.pub { background: #e4f4ea; color: #1a8f5c; }
+.scope.priv { background: #f0f0f4; color: var(--text-3); }
+.scope.course { background: var(--accent-50); color: var(--accent-700); }
+.col-ops {
+  white-space: nowrap;
+}
+.op {
+  border: 0;
+  background: none;
+  color: var(--accent-700);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-family: inherit;
+}
+.op:hover {
+  background: var(--accent-50);
+}
+.op.danger {
+  color: #c0453a;
+}
+.op.danger:hover {
+  background: #fbeae7;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.pager-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pager-btns button {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.pager-btns button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pager-btns button.pg {
+  min-width: 30px;
+  padding: 0 6px;
+}
+.pager-btns button.pg.active {
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  color: #fff;
+  font-weight: 700;
+}
+.pg-size {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 0 6px;
+  font-family: inherit;
+}
+/* ---------------- 弹窗 ---------------- */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  background: rgba(31, 28, 51, 0.32);
+  backdrop-filter: blur(4px);
+}
+.confirm-box {
+  width: min(420px, 92vw);
+  padding: 22px 24px 18px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(31, 28, 51, 0.22);
+}
+.confirm-box h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: var(--text);
+}
+.confirm-name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+}
+.confirm-warn {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
   color: var(--text-2);
 }
-
-.doc-list {
+.confirm-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* ---------------- PDF 三栏预览 ---------------- */
+.pdf-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 22, 44, 0.45);
+  backdrop-filter: blur(4px);
+  padding: 20px;
+}
+.pdf-dialog {
+  width: min(1360px, 96vw);
+  height: min(88vh, 900px);
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  background: #fff;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(20, 18, 40, 0.35);
+}
+.pdf-left {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 16px 14px;
+  overflow-y: auto;
+}
+.pdf-file-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.pdf-file-ico {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #e0565b;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.pdf-file-ico.pptx { background: #e8734a; }
+.pdf-file-ico.docx { background: #4f7df3; }
+.pdf-file-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pdf-file-meta strong {
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pdf-file-meta small {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.pdf-left-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.pdf-btn {
+  flex: 1;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.pdf-btn.primary {
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  color: #fff;
+}
+.pdf-left h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.pdf-desc {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+.pdf-tabs {
+  display: flex;
+  gap: 14px;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 10px;
+}
+.pdf-tabs button {
+  border: 0;
+  background: none;
+  padding: 0 0 8px;
+  margin-bottom: -9px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.pdf-tabs button.active {
+  color: var(--accent-700);
+  font-weight: 700;
+  box-shadow: 0 2px 0 var(--accent-600);
+}
+.page-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+.page-card {
+  display: flex;
   gap: 9px;
-}
-
-.doc {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 13px 15px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-  transition: border-color 0.14s, box-shadow 0.14s, transform 0.14s;
-}
-
-.doc:hover {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-2);
-}
-
-.doc-main {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.ext {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--surface-2);
-  color: var(--text-3);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  flex-shrink: 0;
-}
-
-/* 按格式给一点区分色：不喧宾夺主，只是扫一眼能分清 */
-.ext.pptx {
-  background: color-mix(in srgb, #c05621 12%, var(--surface));
-  color: #b4531c;
-}
-
-.ext.pdf {
-  background: color-mix(in srgb, #b0342a 12%, var(--surface));
-  color: #a5312a;
-}
-
-.ext.docx,
-.ext.doc {
-  background: color-mix(in srgb, #4a52d9 12%, var(--surface));
-  color: #4a52d9;
-}
-
-.doc-info {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.doc-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.doc-meta {
-  font-size: 12px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.doc-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-size: 11.5px;
-  font-weight: 550;
-  color: var(--text-2);
-  background: var(--surface-2);
-  white-space: nowrap;
-}
-
-.badge::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.75;
-}
-
-.badge.ok {
-  color: var(--ok);
-  background: var(--ok-bg);
-}
-
-.badge.warn {
-  color: var(--warn);
-  background: var(--warn-bg);
-}
-
-.badge.bad {
-  color: var(--danger);
-  background: var(--danger-bg);
-}
-
-.hint-line {
-  margin: 12px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-2);
-}
-
-/* ---------- 预览按钮 ---------- */
-.preview-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.8);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 550;
-  font-family: inherit;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
   cursor: pointer;
-  transition: color 0.14s, border-color 0.14s, background 0.14s, box-shadow 0.14s;
+  font-family: inherit;
+  transition: background 0.14s, border-color 0.14s;
 }
-
-.preview-btn:hover {
-  color: var(--accent-700);
-  border-color: color-mix(in srgb, var(--accent-400) 60%, var(--line));
-  background: var(--accent-50);
+.page-card:hover {
+  background: #fff;
+}
+.page-card.active {
+  background: #fff;
+  border-color: var(--accent-400);
   box-shadow: 0 2px 8px rgba(100, 108, 255, 0.12);
 }
-
-/* ---------- 预览弹窗 ---------- */
-.preview-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
+.page-card-no {
+  flex: 0 0 30px;
+  height: 30px;
   display: grid;
   place-items: center;
-  padding: 22px;
-  background: rgba(28, 24, 52, 0.32);
-  -webkit-backdrop-filter: blur(7px) saturate(1.1);
-  backdrop-filter: blur(7px) saturate(1.1);
+  border-radius: 8px;
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
 }
-
-.preview-dialog {
-  width: min(820px, 100%);
-  max-height: min(88vh, 900px);
+.page-card.active .page-card-no {
+  background: var(--accent-600);
+  color: #fff;
+}
+.page-card-text {
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 30px 80px rgba(31, 24, 66, 0.28), 0 2px 10px rgba(31, 24, 66, 0.09);
-  overflow: hidden;
-}
-
-.preview-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #ffffff, #f8f7ff);
-}
-
-.preview-ext {
-  flex-shrink: 0;
-}
-
-.preview-title-wrap {
-  flex: 1;
+  gap: 1px;
   min-width: 0;
 }
-
-.preview-title-wrap h2 {
-  margin: 0 0 2px;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+.page-card-text b {
+  font-size: 12.5px;
   color: var(--text);
+  font-weight: 600;
+}
+.page-card-text small {
+  font-size: 11px;
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 190px;
 }
-
-.preview-meta {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.preview-close {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: background 0.14s, color 0.14s, border-color 0.14s;
-}
-
-.preview-close:hover {
-  background: var(--danger-bg);
-  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
-  color: var(--danger);
-}
-
-.preview-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px 18px;
-  background: var(--paper);
+.pdf-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  background: #f4f3fb;
 }
-
-.preview-state {
+.pdf-toolbar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 26px 12px;
-  font-size: 13px;
-  color: var(--text-2);
-  text-align: center;
-}
-
-.preview-page {
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
   background: #fff;
-  box-shadow: var(--shadow-1);
-  overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
-
-.preview-page-head {
+.pdf-tool-group {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #fdfdff, #f6f5ff);
+  gap: 4px;
 }
-
-.page-no {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
+.pdf-tool {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.pdf-tool:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.pdf-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pdf-tool.text {
+  font-size: 12px;
+}
+.pdf-tool.text.active {
   background: var(--accent-50);
-  border: 1px solid var(--accent-100);
+  border-color: var(--accent-400);
   color: var(--accent-700);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-weight: 600;
+}
+.pdf-tool-text {
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding: 0 4px;
   font-variant-numeric: tabular-nums;
 }
-
-.page-trunc {
-  font-size: 11px;
-  color: var(--text-3);
+.pdf-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  padding: 20px;
 }
-
-.page-text {
+.pdf-canvas {
+  display: block;
+  background: #fff;
+  box-shadow: 0 8px 30px rgba(31, 28, 51, 0.16);
+  border-radius: 4px;
+  flex: 0 0 auto;
+}
+.pdf-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pdf-state.error {
+  color: #b0342a;
+}
+.text-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px;
+}
+.text-page {
+  max-width: 760px;
+  margin: 0 auto 16px;
+  padding: 20px 24px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(31, 28, 51, 0.08);
+}
+.text-page header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 10px;
+}
+.text-page pre {
   margin: 0;
-  padding: 12px 14px 14px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--font-sans);
+  font-family: inherit;
   font-size: 13.5px;
-  line-height: 1.85;
+  line-height: 1.8;
   color: var(--text);
 }
-
-.preview-foot {
+.pdf-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 18px;
-  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+  padding: 10px 16px;
   background: #fff;
-  font-size: 11.5px;
+  border-top: 1px solid var(--line);
+}
+.pdf-foot-hint {
+  font-size: 12px;
   color: var(--text-3);
 }
-
-.preview-foot-hint {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.preview-foot-act {
+.pdf-foot-act {
   display: flex;
-  align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
 }
-
-/* 次要动作（导为 txt）：不抢「导出 Markdown」的视觉重量 */
-.btn.ghost {
-  background: transparent;
-  color: var(--text-2);
-  border-color: transparent;
-}
-
-.btn.ghost:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.preview-export-err {
-  margin: 0;
-  padding: 8px 18px 12px;
-  font-size: 12.5px;
-  background: #fff;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -2706,137 +2209,19 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   border: 0;
 }
-
-@media (max-width: 760px) {
-  .workspace {
+@media (max-width: 980px) {
+  .body {
+    padding: 20px 16px 48px;
+  }
+  .layout {
     grid-template-columns: 1fr;
   }
-  .tree {
-    position: static;
+  .pdf-dialog {
+    grid-template-columns: 1fr;
+    height: 92vh;
   }
-  .head {
-    flex-direction: column;
+  .pdf-left {
+    display: none;
   }
-  .head-actions {
-    width: 100%;
-  }
-  .head-actions .btn {
-    flex: 1;
-  }
-  .inline-fields {
-    flex-direction: column;
-  }
-  .inline-form {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
-
-/* ================================================================
-   学生凭邀请码加入
-   ================================================================ */
-
-.join-form {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin: 14px auto 0;
-  max-width: 340px;
-}
-
-.join-form input {
-  flex: 1;
-  padding: 8px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.join-form input:focus {
-  outline: none;
-  border-color: var(--accent-600);
-  box-shadow: 0 0 0 3px rgba(100, 108, 255, 0.14);
-}
-
-/* ================================================================
-   删除资料
-   ================================================================ */
-
-.del-btn {
-  padding: 3px 9px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.12s, background 0.12s, border-color 0.12s;
-}
-
-.del-btn:hover {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border-color: var(--danger);
-}
-
-.confirm-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 300;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(24, 22, 40, 0.46);
-  backdrop-filter: blur(3px);
-}
-
-.confirm-box {
-  width: 100%;
-  max-width: 420px;
-  padding: 22px 24px 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: 0 24px 64px rgba(30, 26, 60, 0.26);
-}
-
-.confirm-box h2 {
-  margin: 0 0 10px;
-  font-size: 17px;
-  color: var(--text);
-}
-
-.confirm-name {
-  margin: 0 0 10px;
-  padding: 8px 11px;
-  border-radius: 7px;
-  background: var(--surface-2);
-  font-size: 13.5px;
-  color: var(--text);
-  word-break: break-all;
-}
-
-.confirm-warn {
-  margin: 0 0 18px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text-2);
-}
-
-.confirm-warn b {
-  color: var(--danger);
-}
-
-.confirm-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

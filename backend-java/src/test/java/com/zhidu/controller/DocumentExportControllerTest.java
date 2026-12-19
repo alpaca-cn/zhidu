@@ -52,7 +52,9 @@ class DocumentExportControllerTest {
     private final DocumentController controller = new DocumentController(
             mock(DocumentIngestService.class), docRepo, chunkRepo,
             mock(ParseService.class), mock(VectorizeJob.class), authz,
-            new DocumentExportService());
+            new DocumentExportService(),
+            new com.zhidu.service.storage.FileStorageService(System.getProperty("java.io.tmpdir") + "/zhidu-test-files"),
+            new com.zhidu.service.storage.FilePreviewService(new com.zhidu.service.storage.FileStorageService(System.getProperty("java.io.tmpdir") + "/zhidu-test-files")));
 
     @AfterEach
     void clearUser() {

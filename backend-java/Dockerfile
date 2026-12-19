@@ -41,6 +41,7 @@ RUN apt-get update \
         tesseract-ocr \
         tesseract-ocr-chi-sim \
         tesseract-ocr-eng \
+        fonts-wqy-microhei \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -295,10 +295,15 @@ function stopPoll(): void {
 // 新建计划
 // ================================================================
 
-async function submitCreate(): Promise<void> {
-  if (!courseId.value) return
-  createError.value = ''
-  creating.value = true
+  async function submitCreate(): Promise<void> {
+    // 没有课程时不能静默 return——用户点了「开始生成」却什么都没发生，
+    // 会以为按钮坏了。明确告诉他为什么。
+    if (!courseId.value) {
+      createError.value = '还没有选择课程：请先到「知识库」加入或创建一门课程，或等待公共资料库加载完成。'
+      return
+    }
+    createError.value = ''
+    creating.value = true
   try {
     const scope = form.value.scopeText
       .split(/[,，\n]/)
@@ -668,12 +673,15 @@ onBeforeUnmount(stopPoll)
         </p>
       </section>
 
-      <!-- 计划列表 -->
-      <section class="plans">
-        <p class="empty" v-if="loadingPlans">加载中…</p>
-        <p class="empty" v-else-if="!plans.length">
-          还没有复习计划。点右上角「新建计划」开始。
-        </p>
+        <!-- 计划列表 -->
+        <section class="plans">
+          <p class="empty" v-if="!courses.length && !loadingPlans">
+            你还没有加入任何课程。请先到「知识库」加入课程（或使用公共资料库），再来创建复习计划。
+          </p>
+          <p class="empty" v-else-if="loadingPlans">加载中…</p>
+          <p class="empty" v-else-if="!plans.length">
+            还没有复习计划。点右上角「新建计划」开始。
+          </p>
         <article
           v-for="p in plans"
           :key="p.id"

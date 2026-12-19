@@ -16,6 +16,7 @@ import com.zhidu.entity.DocumentEntity;
 import com.zhidu.repository.ChunkRepository;
 import com.zhidu.repository.DocumentRepository;
 import com.zhidu.service.chunk.PageChunker;
+import com.zhidu.service.storage.FileStorageService;
 
 /**
  * 文档入库：解析 → 切片 → 落 documents + chunks 两张表。
@@ -41,15 +42,18 @@ public class DocumentIngestService {
     private final ChunkRepository chunkRepository;
     private final ParseService parseService;
     private final PageChunker pageChunker;
+    private final FileStorageService fileStorage;
 
     public DocumentIngestService(DocumentRepository documentRepository,
                                  ChunkRepository chunkRepository,
                                  ParseService parseService,
-                                 PageChunker pageChunker) {
+                                 PageChunker pageChunker,
+                                 FileStorageService fileStorage) {
         this.documentRepository = documentRepository;
         this.chunkRepository = chunkRepository;
         this.parseService = parseService;
         this.pageChunker = pageChunker;
+        this.fileStorage = fileStorage;
     }
 
     /** 入库结果。 */
@@ -75,6 +79,10 @@ public class DocumentIngestService {
                                Long folderId,
                                DocumentEntity.Scope scope,
                                String fileMd5) throws IOException {
+        // 先把原文件字节读进内存并留一份：解析需要流，存原件也需要流，
+        // 而调用方给的 InputStream 只能读一次。课件最大 100MB，在 512MB 堆内
+        // 属于可接受的临时占用（解析完成后立即释放引用）。
+        byte[] original = in.readAllBytes();
 
         // 0. 去重：同一用户同一文件已有记录则直接复用
         var existing = documentRepository.findByFileMd5AndOwnerId(fileMd5, ownerId);
@@ -98,6 +106,18 @@ public class DocumentIngestService {
 
             long chunkCount = chunkRepository.countByDocumentId(doc.getId());
             if (doc.getStatus() == DocumentEntity.Status.COMPLETED && chunkCount > 0) {
+                // 老数据可能没有存原文件（D1/D2 时期只落切片），补存一次供预览
+                if (doc.getObjectKey() == null || doc.getObjectKey().isBlank()) {
+                    try {
+                        String key = fileStorage.save(doc.getId(), fileName,
+                                new java.io.ByteArrayInputStream(original));
+                        doc.setObjectKey(key);
+                        doc.setUpdatedAt(LocalDateTime.now());
+                        documentRepository.save(doc);
+                    } catch (Exception e) {
+                        log.warn("补存原文件失败 docId={}: {}", doc.getId(), e.getMessage());
+                    }
+                }
                 log.info("文档已存在，跳过入库: id={} name={}", doc.getId(), doc.getName());
                 return new IngestResult(doc.getId(), 0, (int) chunkCount, doc.getExt());
             }
@@ -105,7 +125,7 @@ public class DocumentIngestService {
             log.info("文档存在但未完成，重新入库: id={}", doc.getId());
             chunkRepository.deleteByDocumentId(doc.getId());
             chunkRepository.flush();
-            return doIngest(in, doc, fileName, courseId, folderId, scope);
+            return doIngest(new java.io.ByteArrayInputStream(original), doc, fileName, courseId, folderId, scope, original);
         }
 
         // 1. 建文档记录（状态 UPLOADING）
@@ -123,12 +143,13 @@ public class DocumentIngestService {
         doc.setUpdatedAt(LocalDateTime.now());
         doc = documentRepository.save(doc);
 
-        return doIngest(in, doc, fileName, courseId, folderId, scope);
+        return doIngest(new java.io.ByteArrayInputStream(original), doc, fileName, courseId, folderId, scope, original);
     }
 
     private IngestResult doIngest(InputStream in, DocumentEntity doc, String fileName,
-                                  Long courseId, Long folderId, DocumentEntity.Scope scope)
-            throws IOException {
+                                  Long courseId, Long folderId, DocumentEntity.Scope scope,
+                                  byte[] original)
+              throws IOException {
 
         // 2. 解析
         doc.setStatus(DocumentEntity.Status.PARSING);
@@ -173,13 +194,24 @@ public class DocumentIngestService {
         }
         chunkRepository.saveAll(entities);
 
-        // 5. 更新文档状态
-        doc.setStatus(DocumentEntity.Status.COMPLETED);
-        doc.setChunkCount(entities.size());
-        doc.setVectorStatus(DocumentEntity.VectorStatus.PENDING);
-        doc.setErrorMsg(null);
-        doc.setUpdatedAt(LocalDateTime.now());
-        documentRepository.save(doc);
+          // 5. 更新文档状态
+          doc.setStatus(DocumentEntity.Status.COMPLETED);
+          doc.setChunkCount(entities.size());
+          doc.setVectorStatus(DocumentEntity.VectorStatus.PENDING);
+          doc.setErrorMsg(null);
+          doc.setUpdatedAt(LocalDateTime.now());
+
+          // 6. 保存原文件（供「查看原文件」预览与下载）。失败不影响入库主流程。
+          if (doc.getObjectKey() == null || doc.getObjectKey().isBlank()) {
+              try {
+                  String key = fileStorage.save(doc.getId(), fileName,
+                          new java.io.ByteArrayInputStream(original));
+                  doc.setObjectKey(key);
+              } catch (Exception e) {
+                  log.warn("保存原文件失败 docId={} {}: {}", doc.getId(), fileName, e.getMessage());
+              }
+          }
+          documentRepository.save(doc);
 
         log.info("入库完成: id={} name={} {} 页 → {} chunk",
                 doc.getId(), fileName, parsed.pageCount(), entities.size());

@@ -46,9 +46,23 @@ public class AuthService {
     /** 密码最短长度。注册与改密共用同一个口径，避免两处不一致。 */
     private static final int MIN_PASSWORD_LENGTH = 6;
 
-    private final UserRepository userRepository;
-    private final PasswordService passwordService;
-    private final JwtService jwtService;
+      private final UserRepository userRepository;
+      private final PasswordService passwordService;
+      private final JwtService jwtService;
+
+      /** 注册后自动加入公共资料库 + 开钱包（可选注入，避免影响单测）。 */
+      private com.zhidu.service.course.PublicLibraryService publicLibrary;
+      private com.zhidu.service.wallet.WalletService wallet;
+
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+      public void setPublicLibrary(com.zhidu.service.course.PublicLibraryService publicLibrary) {
+          this.publicLibrary = publicLibrary;
+      }
+
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+      public void setWallet(com.zhidu.service.wallet.WalletService wallet) {
+          this.wallet = wallet;
+      }
 
     public AuthService(UserRepository userRepository,
                        PasswordService passwordService,
@@ -95,12 +109,24 @@ public class AuthService {
         u.setUsername(name);
         u.setPassword(passwordService.hash(rawPassword));
         u.setRole(parseRole(role));
-        u.setRealName(realName == null || realName.isBlank() ? name : realName.trim());
-        userRepository.save(u);
+          u.setRealName(realName == null || realName.isBlank() ? name : realName.trim());
+          userRepository.save(u);
 
-        log.info("注册成功 id={} username={} role={}", u.getId(), name, u.getRole());
-        return u.getId();
-    }
+          // 新用户默认加入公共资料库（有预置 docx/pdf 资料可直接问答），并开钱包送新手额度
+          try {
+              if (publicLibrary != null) {
+                  publicLibrary.joinPublicCourse(u.getId());
+              }
+              if (wallet != null) {
+                  wallet.ensureAccount(u.getId());
+              }
+          } catch (Exception e) {
+              log.warn("注册后初始化公共资料库/钱包失败: {}", e.getMessage());
+          }
+
+          log.info("注册成功 id={} username={} role={}", u.getId(), name, u.getRole());
+          return u.getId();
+      }
 
     /**
      * 角色解析。

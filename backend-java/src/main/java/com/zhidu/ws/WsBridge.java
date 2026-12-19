@@ -43,9 +43,13 @@ public class WsBridge {
 
     private static final Logger log = LoggerFactory.getLogger(WsBridge.class);
 
-    private final RunRegistry registry;
-    private final RunControl control;
-    private final AgentClient agentClient;
+      private final RunRegistry registry;
+      private final RunControl control;
+      private final AgentClient agentClient;
+      /** runId → 发起者 userId（用于 run.end 时扣额度）。 */
+      private final Map<String, Long> runOwners = new java.util.concurrent.ConcurrentHashMap<>();
+      /** 额度记账（可选注入：测试环境没有 Spring 时为 null）。 */
+      private com.zhidu.service.wallet.WalletService wallet;
 
     /** 生成线程池。守护线程：主进程退出时不阻塞关闭。 */
     private final ExecutorService workers = Executors.newFixedThreadPool(4, r -> {
@@ -54,11 +58,23 @@ public class WsBridge {
         return t;
     });
 
-    public WsBridge(RunRegistry registry, RunControl control, AgentClient agentClient) {
-        this.registry = registry;
-        this.control = control;
-        this.agentClient = agentClient;
-    }
+      public WsBridge(RunRegistry registry, RunControl control, AgentClient agentClient) {
+          this.registry = registry;
+          this.control = control;
+          this.agentClient = agentClient;
+      }
+
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+      public void setWallet(com.zhidu.service.wallet.WalletService wallet) {
+          this.wallet = wallet;
+      }
+
+      /** 登记发起者，供 run.end 时扣额度。 */
+      public void bindOwner(String runId, Long userId) {
+          if (runId != null && userId != null) {
+              runOwners.put(runId, userId);
+          }
+      }
 
     /**
      * 启动一次问答运行。
@@ -116,11 +132,12 @@ public class WsBridge {
                         "retriable", false));
                 registry.emit(runId, FrameType.RUN_END, Map.of(
                         "finishReason", "error", "usage", Map.of()));
-            } finally {
-                control.finish(runId);
-                registry.finish(runId);
-                log.info("run {} 结束，耗时 {}ms", runId, System.currentTimeMillis() - start);
-            }
+              } finally {
+                  control.finish(runId);
+                  registry.finish(runId);
+                  runOwners.remove(runId);
+                  log.info("run {} 结束，耗时 {}ms", runId, System.currentTimeMillis() - start);
+              }
         });
     }
 
@@ -204,15 +221,16 @@ public class WsBridge {
                 // 同一个 confirm 接口；实际由 AgentClient 的 confirm 方法处理
             }
 
-            case "done", "run.end" -> {
-                // Python 侧 M3 重构后发的是 run.end（不是 done）。
-                // 只认 done 的话：run.end 掉进 default 被忽略 →
-                // 前端永远收不到 run.end 帧 → 一直卡在"正在组织答案"。
-                Object usage = node.has("usage") ? node.get("usage") : java.util.Map.of();
-                registry.emit(runId, FrameType.RUN_END, Map.of(
-                        "finishReason", signal.isCancelled() ? "cancel" : "stop",
-                        "usage", usage));
-            }
+              case "done", "run.end" -> {
+                  // Python 侧 M3 重构后发的是 run.end（不是 done）。
+                  // 只认 done 的话：run.end 掉进 default 被忽略 →
+                  // 前端永远收不到 run.end 帧 → 一直卡在"正在组织答案"。
+                  Object usage = node.has("usage") ? node.get("usage") : java.util.Map.of();
+                  chargeUsage(runId, usage);
+                  registry.emit(runId, FrameType.RUN_END, Map.of(
+                          "finishReason", signal.isCancelled() ? "cancel" : "stop",
+                          "usage", usage));
+              }
 
             case "error" -> registry.emit(runId, FrameType.ERROR, Map.of(
                     "code", text(node, "code") == null ? "INTERNAL" : text(node, "code"),
@@ -226,12 +244,43 @@ public class WsBridge {
         }
     }
 
-    private static String text(JsonNode node, String field) {
+      private static String text(JsonNode node, String field) {
         if (node == null || !node.has(field) || node.get(field).isNull()) {
             return null;
         }
-        return node.get(field).asText();
-    }
+          return node.get(field).asText();
+      }
+
+      /** 按 run.end 的 usage 扣发起者的 LLM 额度（失败不影响主流程）。 */
+      private void chargeUsage(String runId, Object usage) {
+          if (wallet == null || !(usage instanceof Map<?, ?> m)) {
+              return;
+          }
+          Long uid = runOwners.remove(runId);
+          if (uid == null) {
+              return;
+          }
+          try {
+              long in = toLong(m.get("in"));
+              long out = toLong(m.get("out"));
+              if (in + out > 0) {
+                  wallet.chargeLlmUsage(uid, in, out);
+              }
+          } catch (Exception e) {
+              log.debug("run {} 记账跳过: {}", runId, e.getMessage());
+          }
+      }
+
+      private static long toLong(Object v) {
+          if (v instanceof Number n) {
+              return n.longValue();
+          }
+          try {
+              return Long.parseLong(String.valueOf(v));
+          } catch (Exception e) {
+              return 0;
+          }
+      }
 
     /**
      * 取文本字段，缺失或 null 时返回空串。

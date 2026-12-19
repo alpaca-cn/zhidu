@@ -114,11 +114,12 @@ public class WebQaRunController {
         agentBody.put("lastSeq", 0);
         agentBody.put("messages", List.of(Map.of("role", "user", "content", question)));
 
-        String skillId = str(body.get("skillId"));
+          String skillId = str(body.get("skillId"));
 
-        // 后台开跑。方法立即返回，前端拿 runId 去连 WS。
-        wsBridge.runAsync(runId, agentBody, skillId.isBlank() ? null : skillId,
-                str(body.get("model")).isBlank() ? null : str(body.get("model")));
+          // 后台开跑。方法立即返回，前端拿 runId 去连 WS。
+          wsBridge.bindOwner(runId, me.userId());
+          wsBridge.runAsync(runId, agentBody, skillId.isBlank() ? null : skillId,
+                  str(body.get("model")).isBlank() ? null : str(body.get("model")));
 
         log.info("创建 run {} user={} course={} q={}", runId, me.userId(), courseId, question);
 

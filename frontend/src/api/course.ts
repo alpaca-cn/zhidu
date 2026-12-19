@@ -287,22 +287,28 @@ export async function getCourseStats(courseId: number): Promise<CourseStats> {
 
 // ---------------- 文档 ----------------
 
-export interface DocumentItem {
-  id: number
-  name: string
-  ext: string
-  sizeBytes: number
-  courseId: number
-  folderId: number
-  scope: string
-  /** PARSED / FAILED 等 */
-  status: string
-  /** PENDING / PROCESSING / COMPLETED / FAILED */
-  vectorStatus: string
-  chunkCount: number
-  errorMsg: string
-  createdAt: string
-}
+  export interface DocumentItem {
+    id: number
+    name: string
+    ext: string
+    sizeBytes: number
+    courseId: number
+    folderId: number
+    scope: string
+    /** PARSED / FAILED 等 */
+    status: string
+    /** PENDING / PROCESSING / COMPLETED / FAILED */
+    vectorStatus: string
+    chunkCount: number
+    errorMsg: string
+    createdAt: string
+    /** 是否保存了原文件（可看 PDF 原文件预览） */
+    hasFile?: boolean
+    /** 文件 MD5，文件列表展示用 */
+    fileMd5?: string
+    /** 上传者 id */
+    ownerId?: number
+  }
 
 export interface UploadResult {
   documentId: number
@@ -326,17 +332,36 @@ export async function getDocument(id: number): Promise<DocumentItem> {
 }
 
 /** 上传并入库。同步完成解析与切片，向量化异步进行。 */
-export async function uploadDocument(
-  file: File,
-  courseId: number,
-  folderId?: number | null,
-): Promise<UploadResult> {
-  return upload<UploadResult>('/documents', file, {
-    courseId,
-    folderId: folderId ?? undefined,
-    scope: 'COURSE',
-  })
-}
+  export async function uploadDocument(
+    file: File,
+    courseId: number | null,
+    folderId?: number | null,
+  ): Promise<UploadResult> {
+    const form: Record<string, string | number | undefined> = {
+      folderId: folderId ?? undefined,
+    }
+    if (courseId != null) {
+      form.courseId = courseId
+      form.scope = 'COURSE'
+    }
+    return upload<UploadResult>('/documents', file, form)
+  }
+
+  /** 我可见的全部资料（跨课程 + 个人资料 + 公开资料），资料库文件列表用。 */
+  export async function listMyDocuments(): Promise<DocumentItem[]> {
+    const data = await request<{ items: DocumentItem[]; total: number }>('/documents')
+    return data.items || []
+  }
+
+  /** 原文件 PDF 预览地址（带鉴权，前端用 fetch 取 blob 后交 pdf.js 渲染）。 */
+  export function filePreviewUrl(id: number): string {
+    return `/api/v1/documents/${id}/file-preview`
+  }
+
+  /** 原文件下载（保留原始格式）。 */
+  export async function downloadOriginal(id: number): Promise<{ fileName: string }> {
+    return download(`/documents/${id}/file`)
+  }
 
 /** 手动重试向量化。 */
 export async function revectorize(documentId: number): Promise<void> {

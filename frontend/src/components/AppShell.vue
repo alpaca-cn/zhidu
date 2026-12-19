@@ -15,7 +15,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { cachedUser, logout } from '@/api/auth'
 
-type NavKey = 'kb' | 'chat' | 'review' | 'mistake' | 'assignment' | 'stats'
+  type NavKey = 'kb' | 'chat' | 'review' | 'mistake' | 'assignment' | 'stats' | 'profile'
 
 const props = defineProps<{
   /** 当前页面对应的导航项 */
@@ -27,7 +27,10 @@ const props = defineProps<{
 const router = useRouter()
 const me = cachedUser()
 
-const collapsed = ref(localStorage.getItem('zhidu_sidebar_collapsed') === '1')
+  const collapsed = ref(localStorage.getItem('zhidu_sidebar_collapsed') === '1')
+  /** 退出登录确认弹窗。 */
+  const confirmLogout = ref(false)
+  const loggingOut = ref(false)
 
 const roleLabel = computed(() => {
   const r = me?.role
@@ -41,21 +44,33 @@ function toggle(): void {
   localStorage.setItem('zhidu_sidebar_collapsed', collapsed.value ? '1' : '0')
 }
 
-async function onLogout(): Promise<void> {
-  // 先让服务端吊销 token，再跳登录页；logout() 内部无论成败都会清本地
-  await logout()
-  router.push('/login')
-}
+  async function onLogout(): Promise<void> {
+    if (loggingOut.value) return
+    loggingOut.value = true
+    // 先让服务端吊销 token，再跳登录页；logout() 内部无论成败都会清本地
+    await logout()
+    loggingOut.value = false
+    confirmLogout.value = false
+    router.push('/login')
+  }
 
-const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
-  { key: 'kb', to: '/kb', label: '资料库', hint: '课件、教材与文件夹' },
-  { key: 'chat', to: '/chat', label: '问答', hint: '带原文页码的问答' },
-  { key: 'review', to: '/review', label: '复习', hint: '考点与逐日计划' },
-  { key: 'mistake', to: '/mistake', label: '错题本', hint: '待攻克知识点' },
-  { key: 'assignment', to: '/assignment', label: '作业', hint: '发布、提交与批改' },
-  { key: 'stats', to: '/stats', label: '学情', hint: '班级进度与薄弱点' },
-]
-</script>
+  /**
+   * 导航项按角色裁剪：教师端不需要「复习」「错题本」——那是学生自己练的，
+   * 教师要看的是班级学情与作业。其余（资料库/问答/作业/学情）两端都保留。
+   */
+  const allNav: { key: NavKey; to: string; label: string; hint: string; studentOnly?: boolean }[] = [
+    { key: 'kb', to: '/kb', label: '资料库', hint: '课件、教材与文件夹' },
+    { key: 'chat', to: '/chat', label: '问答', hint: '带原文页码的问答' },
+    { key: 'review', to: '/review', label: '复习', hint: '考点与逐日计划', studentOnly: true },
+    { key: 'mistake', to: '/mistake', label: '错题本', hint: '待攻克知识点', studentOnly: true },
+    { key: 'assignment', to: '/assignment', label: '作业', hint: '发布、提交与批改' },
+    { key: 'stats', to: '/stats', label: '学情', hint: '班级进度与薄弱点' },
+  ]
+  const NAV = computed(() => {
+    const teacher = me?.role === 'TEACHER' || me?.role === 'ADMIN'
+    return allNav.filter((n) => !(teacher && n.studentOnly))
+  })
+  </script>
 
 <template>
   <div class="shell" :class="{ collapsed, fill: props.fill }">
@@ -127,29 +142,45 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
         </router-link>
       </nav>
 
-      <div class="side-foot">
-        <div class="user" :title="`${displayName} · ${roleLabel}`">
-          <span class="avatar" aria-hidden="true">{{ initial }}</span>
-          <div class="user-text">
-            <span class="user-name">{{ displayName }}</span>
-            <span class="user-role">{{ roleLabel }}</span>
-          </div>
+        <div class="side-foot">
+          <router-link to="/profile" class="user" :title="`${displayName} · ${roleLabel}（个人中心）`">
+            <span class="avatar" aria-hidden="true">{{ initial }}</span>
+            <div class="user-text">
+              <span class="user-name">{{ displayName }}</span>
+              <span class="user-role">{{ roleLabel }}</span>
+            </div>
+          </router-link>
+          <button type="button" class="logout-btn" aria-label="退出登录" title="退出登录" @click="confirmLogout = true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 4.6h3a1.9 1.9 0 0 1 1.9 1.9v11a1.9 1.9 0 0 1-1.9 1.9h-3" />
+              <path d="m10.2 8-4 4 4 4" />
+              <path d="M6.6 12h9.4" />
+            </svg>
+          </button>
         </div>
-        <button type="button" class="logout-btn" aria-label="退出登录" title="退出登录" @click="onLogout">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14.5 4.6h3a1.9 1.9 0 0 1 1.9 1.9v11a1.9 1.9 0 0 1-1.9 1.9h-3" />
-            <path d="m10.2 8-4 4 4 4" />
-            <path d="M6.6 12h9.4" />
-          </svg>
-        </button>
-      </div>
-    </aside>
+      </aside>
 
-    <div class="content">
-      <slot />
+      <div class="content">
+        <slot />
+      </div>
+
+      <!-- 退出登录确认弹窗 -->
+      <Teleport to="body">
+        <div v-if="confirmLogout" class="logout-mask" role="presentation" @click.self="confirmLogout = false">
+          <section class="logout-dialog" role="dialog" aria-modal="true" aria-labelledby="logout-title">
+            <h2 id="logout-title">提示</h2>
+            <p>确认退出登录吗？</p>
+            <div class="logout-actions">
+              <button type="button" class="logout-cancel" :disabled="loggingOut" @click="confirmLogout = false">取消</button>
+              <button type="button" class="logout-ok" :disabled="loggingOut" @click="onLogout">
+                {{ loggingOut ? '退出中…' : '确认' }}
+              </button>
+            </div>
+          </section>
+        </div>
+      </Teleport>
     </div>
-  </div>
-</template>
+  </template>
 
 <style scoped>
 .shell {
@@ -426,15 +457,96 @@ const NAV: { key: NavKey; to: string; label: string; hint: string }[] = [
   border-top: 1px solid rgba(37, 30, 78, 0.09);
 }
 
-.user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-  padding: 6px;
-  border-radius: 12px;
-}
+  .user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    padding: 6px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: inherit;
+    transition: background 0.14s;
+  }
+
+  .user:hover {
+    background: rgba(255, 255, 255, 0.62);
+  }
+
+  /* ============ 退出登录确认弹窗 ============ */
+  .logout-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    background: rgba(31, 28, 51, 0.32);
+    backdrop-filter: blur(4px);
+  }
+
+  .logout-dialog {
+    width: min(380px, 92vw);
+    padding: 22px 24px 18px;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 24px 60px rgba(31, 28, 51, 0.22);
+    text-align: left;
+  }
+
+  .logout-dialog h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .logout-dialog p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+
+  .logout-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .logout-cancel,
+  .logout-ok {
+    height: 36px;
+    padding: 0 20px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .logout-cancel {
+    border: 1px solid var(--line-strong);
+    background: #fff;
+    color: var(--text-2);
+  }
+
+  .logout-cancel:hover {
+    background: var(--surface-2);
+  }
+
+  .logout-ok {
+    border: 0;
+    background: linear-gradient(135deg, #5961f6, #646cff 60%, #8b8cff);
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(100, 108, 255, 0.32);
+  }
+
+  .logout-ok:disabled,
+  .logout-cancel:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
 
 .avatar {
   width: 34px;

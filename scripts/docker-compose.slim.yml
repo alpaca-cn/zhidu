@@ -92,10 +92,14 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-in-dev}
       # 密钥从宿主注入（**不要写进镜像**）
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:?需要 EMBEDDING_API_KEY（在 deploy/.env 里设）}
-      JWT_SECRET: ${JWT_SECRET:?需要 JWT_SECRET（至少 32 字节）}
-      JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseSerialGC"
-      TZ: Asia/Shanghai
-    expose:
+        JWT_SECRET: ${JWT_SECRET:?需要 JWT_SECRET（至少 32 字节）}
+        JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseSerialGC"
+        # 上传原文件的存储目录（挂到数据卷，容器重建不丢）
+        ZHIDU_STORAGE_DIR: /data/files
+        TZ: Asia/Shanghai
+      volumes:
+        - java-files:/data/files
+      expose:
       # 只在内网暴露：外部一律经 nginx 80 反代，宿主不直接开 8081。
       # 否则 8081 明文裸奔，绕过 HTTPS 与 nginx 的鉴权头处理。
       - "8081"
@@ -150,9 +154,10 @@ services:
       timeout: 3s
       retries: 5
 
-volumes:
-  mysql-data:
-  redis-data:
+  volumes:
+    mysql-data:
+    redis-data:
+    java-files:
 
 # 网络/卷名由顶部的 name: zhidu-slim 决定 → zhidu-slim_default / zhidu-slim_mysql-data，
 # 不会跟本地脚本的 scripts_* 撞上。

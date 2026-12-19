@@ -1,28 +1,28 @@
 <script setup lang="ts">
 /**
- * 落地页：项目说明 + 服务连通检查。
+ * 落地页（2026-12-19 改版）。
  *
- * 作用：验证「前端能起来 + 能连上后端」。
- * 登录后由各功能页接管；这个页面是未登录访问时的门面。
+ * 改动：
+ *   1. 文案去「学习通」化——知渡是独立的教学支持系统，不是给别的平台装插件；
+ *   2. 去掉「服务正常 / 后端服务正常 · 时间戳」状态条与底部技术脚注；
+ *   3. 版心从 1160px 放大到整屏填充（hero 贴边铺满、内容按比例放大），
+ *      不再「缩在屏幕中间、两边大片留白」。
  */
 import { onMounted, ref } from 'vue'
 import { getHealth } from '@/api/health'
 
-type HealthState = 'checking' | 'up' | 'down'
-
-const health = ref<HealthState>('checking')
-const detail = ref<string>('')
+const ready = ref(false)
 
 const features = [
   {
     index: '01',
     title: '资料库',
-    desc: '建课、传课件、分文件夹。上传完自动解析切片并建立索引，进度可见。',
+    desc: '建课、传课件、分文件夹。上传完自动解析切片并建立索引，进度可见；公共资料库开箱即用。',
   },
   {
     index: '02',
     title: '带引用的问答',
-    desc: '先检索再回答，每句结论都能点回原文页码；资料里没有的，直说没有。',
+    desc: '先检索再回答，每个结论都能点回原文页码，还能直接查看课件原文件；资料里没有的，直说没有。',
   },
   {
     index: '03',
@@ -34,19 +34,19 @@ const features = [
 onMounted(async () => {
   try {
     const res = await getHealth()
-    health.value = res.ok ? 'up' : 'down'
-    detail.value = `后端服务正常 · ${res.time}`
-  } catch (e) {
-    health.value = 'down'
-    detail.value = '后端服务未连通，请确认服务已启动'
+    ready.value = res.ok
+  } catch {
+    ready.value = false
   }
 })
 </script>
 
 <template>
   <main class="landing">
-    <div class="hero">
+    <!-- Hero：铺满整屏宽度 -->
+    <section class="hero">
       <div class="hero-glow" aria-hidden="true" />
+      <div class="hero-grid" aria-hidden="true" />
 
       <header class="hero-top">
         <span class="seal" aria-hidden="true">渡</span>
@@ -54,19 +54,21 @@ onMounted(async () => {
           <span class="hero-name">知渡</span>
           <span class="hero-sub">教学支持系统</span>
         </div>
-        <router-link to="/login" class="hero-cta">教师 / 学生登录 →</router-link>
+        <nav class="hero-nav">
+          <router-link to="/login" class="hero-cta">教师 / 学生登录 →</router-link>
+        </nav>
       </header>
 
       <div class="hero-body">
-        <p class="hero-kicker">浙理 AI 校园黑客大赛 · 赛题一</p>
+        <p class="hero-kicker">AI 课程助教 · 资料到答案，一步到位</p>
         <h1>
-          给学习通装一个<br />
-          <em>会查资料、会讲出处</em><br />
-          还会排复习的助教。
+          把课件放进来，<br />
+          <em>让每一页知识</em><br />
+          都能被问到、被记住。
         </h1>
         <p class="hero-tagline">
-          课件传上来，它就只认你这份资料：答得出页码，排得出计划，
-          找不到就告诉你找不到。
+          知渡读懂你的课程资料：答得出出处、排得出复习计划、找得到薄弱点。
+          资料里没有的，它会直接告诉你没有。
         </p>
         <div class="hero-actions">
           <router-link to="/login" class="btn primary">开始使用</router-link>
@@ -74,16 +76,14 @@ onMounted(async () => {
         </div>
       </div>
 
-      <section class="status" aria-live="polite">
-        <span class="dot" :class="health" />
-        <span class="status-text">
-          <span v-if="health === 'checking'">正在检查服务连通性…</span>
-          <span v-else-if="health === 'up'">服务正常</span>
-          <span v-else>服务异常</span>
-        </span>
-        <small v-if="detail">{{ detail }}</small>
-      </section>
-    </div>
+      <div class="hero-foot">
+        <span class="hero-foot-item"><b>资料库</b> 课程资料统一管理</span>
+        <span class="hero-foot-sep" aria-hidden="true">·</span>
+        <span class="hero-foot-item"><b>可溯源</b> 引用直达原文页码</span>
+        <span class="hero-foot-sep" aria-hidden="true">·</span>
+        <span class="hero-foot-item"><b>个性化</b> 按掌握度安排复习</span>
+      </div>
+    </section>
 
     <section class="features">
       <article v-for="f in features" :key="f.title" class="feature">
@@ -97,7 +97,7 @@ onMounted(async () => {
 
     <footer class="foot">
       <p>知渡 · 教学支持系统</p>
-      <p class="foot-note">搜索走本地 BM25 + 向量召回，措辞交给大模型；引用可溯源到具体页码。</p>
+      <p class="foot-note">让每一份课件，都成为可被追问的知识。</p>
     </footer>
   </main>
 </template>
@@ -105,56 +105,60 @@ onMounted(async () => {
 <style scoped>
 .landing {
   min-height: 100vh;
-  background: transparent;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
 }
 
-/* ============ Hero：白底玻璃主视觉 ============ */
+/* ============ Hero：全宽铺满 ============ */
 .hero {
   position: relative;
   overflow: hidden;
-  max-width: 1160px;
-  margin: 20px auto 0;
-  padding: 26px 44px 34px;
-  border-radius: 28px;
-  border: 1px solid var(--glass-edge);
+  width: 100%;
+  padding: clamp(22px, 3vw, 40px) clamp(24px, 5vw, 88px) clamp(28px, 3.6vw, 56px);
+  border-radius: 0 0 clamp(24px, 2.6vw, 40px) clamp(24px, 2.6vw, 40px);
+  border: 0;
+  border-bottom: 1px solid var(--glass-edge);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 244, 255, 0.92) 46%, rgba(238, 240, 255, 0.94) 100%);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(245, 244, 255, 0.94) 46%, rgba(238, 240, 255, 0.96) 100%);
   box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--text);
+  display: flex;
+  flex-direction: column;
+  min-height: min(82vh, 820px);
 }
 
 .hero-glow {
   position: absolute;
-  top: -38%;
-  right: -6%;
-  width: 640px;
-  height: 640px;
+  top: -34%;
+  right: -4%;
+  width: clamp(520px, 56vw, 900px);
+  height: clamp(520px, 56vw, 900px);
   z-index: 0;
   background: radial-gradient(
     circle at center,
-    rgba(124, 108, 255, 0.26) 0%,
+    rgba(124, 108, 255, 0.28) 0%,
     rgba(124, 108, 255, 0) 64%
   );
   pointer-events: none;
 }
 
-/* 底部一条细网纹，收一下边缘 */
-.hero::after {
-  content: '';
+.hero-grid {
   position: absolute;
   inset: auto 0 0 0;
-  height: 120px;
+  height: 160px;
   background: repeating-linear-gradient(
     to right,
     rgba(100, 108, 255, 0.07) 0 1px,
-    transparent 1px 16px
+    transparent 1px 22px
   );
   pointer-events: none;
+  z-index: 0;
 }
 
 .hero-top,
 .hero-body,
-.status {
+.hero-foot {
   position: relative;
   z-index: 1;
 }
@@ -162,20 +166,20 @@ onMounted(async () => {
 .hero-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
 }
 
 .seal {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 13px;
   background: linear-gradient(140deg, #8b8cff, #646cff 72%);
   color: #fff;
   font-family: var(--font-serif);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(100, 108, 255, 0.3);
@@ -189,7 +193,7 @@ onMounted(async () => {
 
 .hero-name {
   font-family: var(--font-serif);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--text);
@@ -197,19 +201,25 @@ onMounted(async () => {
 }
 
 .hero-sub {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.18em;
   color: var(--text-3);
 }
 
-.hero-cta {
+.hero-nav {
   margin-left: auto;
-  padding: 8px 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-cta {
+  padding: 10px 20px;
   border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.66);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.7);
   color: var(--accent-700);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
   box-shadow: 0 2px 10px rgba(37, 30, 78, 0.07);
@@ -222,25 +232,26 @@ onMounted(async () => {
   transform: translateY(-1px);
 }
 
+/* Hero 正文：按比例放大 */
 .hero-body {
-  max-width: 760px;
-  padding: 54px 0 46px;
+  max-width: 1080px;
+  padding: clamp(40px, 6vw, 96px) 0 clamp(36px, 5vw, 76px);
 }
 
 .hero-kicker {
-  margin: 0 0 18px;
-  font-size: 11.5px;
+  margin: 0 0 clamp(14px, 1.6vw, 22px);
+  font-size: clamp(12px, 1vw, 15px);
   letter-spacing: 0.2em;
   color: var(--accent-700);
   font-weight: 600;
 }
 
 .hero h1 {
-  margin: 0 0 22px;
+  margin: 0 0 clamp(18px, 2vw, 28px);
   font-family: var(--font-serif);
-  font-size: clamp(34px, 4.4vw, 54px);
+  font-size: clamp(40px, 5.6vw, 82px);
   font-weight: 700;
-  line-height: 1.28;
+  line-height: 1.22;
   letter-spacing: 0.01em;
   color: var(--ink-950);
 }
@@ -248,7 +259,6 @@ onMounted(async () => {
 .hero h1 em {
   font-style: normal;
   color: var(--accent-600);
-  /* 用一道下划线标注，像批注 */
   background-image: linear-gradient(
     transparent 66%,
     color-mix(in srgb, var(--accent-400) 38%, transparent) 66%
@@ -259,23 +269,23 @@ onMounted(async () => {
 }
 
 .hero-tagline {
-  margin: 0 0 30px;
-  max-width: 54ch;
-  font-size: 15px;
-  line-height: 1.8;
+  margin: 0 0 clamp(24px, 2.6vw, 38px);
+  max-width: 62ch;
+  font-size: clamp(15px, 1.3vw, 19px);
+  line-height: 1.85;
   color: var(--text-2);
 }
 
 .hero-actions {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .btn {
-  padding: 10px 20px;
-  border-radius: 11px;
-  font-size: 13.5px;
+  padding: clamp(11px, 1vw, 15px) clamp(22px, 2vw, 34px);
+  border-radius: 13px;
+  font-size: clamp(14px, 1.05vw, 16px);
   font-weight: 600;
   text-decoration: none;
   transition: background 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.15s;
@@ -294,7 +304,7 @@ onMounted(async () => {
 
 .btn.ghost {
   border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.8);
   color: var(--text);
 }
 
@@ -304,80 +314,44 @@ onMounted(async () => {
   box-shadow: 0 6px 16px rgba(37, 30, 78, 0.08);
 }
 
-/* 状态条：一枚半透明玻璃胶囊，像安静的指示灯 */
-.status {
-  display: inline-flex;
+/* 底部三个小卖点 */
+.hero-foot {
+  margin-top: auto;
+  display: flex;
   align-items: center;
-  gap: 9px;
+  gap: clamp(10px, 1.4vw, 20px);
   flex-wrap: wrap;
-  padding: 9px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  backdrop-filter: blur(12px) saturate(1.4);
-  box-shadow: 0 4px 14px rgba(37, 30, 78, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-.status-text {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.status small {
-  margin-left: 4px;
-  font-size: 11.5px;
+  font-size: clamp(12px, 1vw, 14px);
   color: var(--text-3);
-  font-variant-numeric: tabular-nums;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-3);
-  flex-shrink: 0;
+.hero-foot-item b {
+  color: var(--accent-700);
+  font-weight: 700;
+  margin-right: 6px;
 }
 
-.dot.up {
-  background: #2fa86a;
-  box-shadow: 0 0 0 3px rgba(47, 168, 106, 0.18);
+.hero-foot-sep {
+  opacity: 0.5;
 }
 
-.dot.down {
-  background: #e0675a;
-  box-shadow: 0 0 0 3px rgba(224, 103, 90, 0.18);
-}
-
-.dot.checking {
-  background: #e0a63e;
-  animation: breathe 1.4s ease-in-out infinite;
-}
-
-@keyframes breathe {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* ============ 三块能力：白卡片 ============ */
+/* ============ 三块能力：放大卡片 ============ */
 .features {
-  max-width: 1160px;
+  width: 100%;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: 20px 0 8px;
+  padding: clamp(20px, 2.2vw, 36px) clamp(24px, 5vw, 88px) 8px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: clamp(14px, 1.6vw, 24px);
 }
 
 .feature {
   display: flex;
-  gap: 14px;
-  padding: 22px 22px 24px;
+  gap: 16px;
+  padding: clamp(20px, 2vw, 32px);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--shadow-1);
   transition: box-shadow 0.18s, transform 0.18s, border-color 0.18s;
@@ -391,16 +365,16 @@ onMounted(async () => {
 
 .feature-index {
   flex: 0 0 auto;
-  padding-top: 3px;
+  padding-top: 4px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   color: var(--accent-600);
 }
 
 .feature-body h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
+  margin: 0 0 10px;
+  font-size: clamp(17px, 1.3vw, 21px);
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -408,16 +382,17 @@ onMounted(async () => {
 
 .feature-body p {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.75;
+  font-size: clamp(13.5px, 1vw, 15.5px);
+  line-height: 1.8;
   color: var(--text-2);
 }
 
 /* ============ 页脚 ============ */
 .foot {
-  max-width: 1160px;
-  margin: 34px auto 0;
-  padding: 20px 4px 40px;
+  width: 100%;
+  max-width: 1680px;
+  margin: clamp(24px, 3vw, 44px) auto 0;
+  padding: 22px clamp(24px, 5vw, 88px) 44px;
   border-top: 1px solid var(--line);
   display: flex;
   align-items: baseline;
@@ -428,34 +403,30 @@ onMounted(async () => {
 
 .foot p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .foot-note {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 /* ============ 窄屏 ============ */
 @media (max-width: 900px) {
   .hero {
-    margin: 12px 12px 0;
-    padding: 20px 20px 26px;
-    border-radius: 22px;
+    min-height: 0;
+    padding: 20px 20px 28px;
+    border-radius: 0 0 22px 22px;
   }
 
   .hero-body {
     padding: 36px 0 32px;
   }
 
-  .hero-tagline {
-    font-size: 14px;
-  }
-
   .features {
     grid-template-columns: 1fr;
-    padding: 14px 12px 8px;
+    padding: 14px 14px 8px;
     gap: 10px;
   }
 
@@ -464,7 +435,7 @@ onMounted(async () => {
   }
 
   .foot {
-    padding: 20px 16px 34px;
+    padding: 20px 18px 34px;
     margin-top: 24px;
   }
 }
@@ -475,7 +446,7 @@ onMounted(async () => {
   }
 
   .hero h1 {
-    font-size: 30px;
+    font-size: 34px;
   }
 }
 </style>

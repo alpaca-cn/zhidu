@@ -1,25 +1,26 @@
 {
-    "name":  "zhidu-frontend",
-    "version":  "0.1.0",
-    "private":  true,
-    "type":  "module",
-    "description":  "鐭ユ浮 路 Vue3 鍓嶇锛堟暀甯堢 + 瀛︾敓绔級",
-    "scripts":  {
-                    "dev":  "vite --port 9527",
-                    "build":  "vite build",
-                    "preview":  "vite preview --port 9527",
-                    "type-check":  "vue-tsc --noEmit"
-                },
-    "dependencies":  {
-                         "naive-ui":  "^2.40.3",
-                         "pinia":  "^2.3.0",
-                         "vue":  "^3.5.13",
-                         "vue-router":  "^4.5.0"
-                     },
-    "devDependencies":  {
-                            "@vitejs/plugin-vue":  "^5.2.1",
-                            "typescript":  "~5.7.2",
-                            "vite":  "^6.0.7",
-                            "vue-tsc":  "^2.2.0"
-                        }
+    "name": "zhidu-frontend",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "鐭ユ浮 路 Vue3 鍓嶇锛堟暀甯堢 + 瀛︾敓绔級",
+    "scripts": {
+        "dev": "vite --port 9527",
+        "build": "vite build",
+        "preview": "vite preview --port 9527",
+        "type-check": "vue-tsc --noEmit"
+    },
+    "dependencies": {
+        "naive-ui": "^2.40.3",
+        "pdfjs-dist": "^6.5.438",
+        "pinia": "^2.3.0",
+        "vue": "^3.5.13",
+        "vue-router": "^4.5.0"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^5.2.1",
+        "typescript": "~5.7.2",
+        "vite": "^6.0.7",
+        "vue-tsc": "^2.2.0"
+    }
 }
