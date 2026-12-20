@@ -616,9 +616,6 @@ onBeforeUnmount(stopPoll)
       <div class="head">
         <div>
           <h1>复习计划</h1>
-          <p class="sub">
-            按天安排考点，每 3 天插一个回顾日。掌握度越高，后面出现的次数越少。
-          </p>
         </div>
         <div class="head-actions">
           <button class="btn primary" @click="showCreate = !showCreate">
@@ -668,9 +665,6 @@ onBeforeUnmount(stopPoll)
             {{ creating ? '提交中…' : '开始生成' }}
           </button>
         </div>
-        <p class="form-note">
-          生成是异步的：提交后会在后台抽取考点并排期，页面会自动刷新状态。
-        </p>
       </section>
 
         <!-- 计划列表 -->
@@ -1007,7 +1001,7 @@ onBeforeUnmount(stopPoll)
   align-items: center;
   gap: 10px;
   margin-bottom: 18px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -1017,7 +1011,7 @@ onBeforeUnmount(stopPoll)
   border-radius: 7px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-family: inherit;
   cursor: pointer;
 }
@@ -1027,7 +1021,7 @@ onBeforeUnmount(stopPoll)
   border-radius: 20px;
   background: var(--warn-bg);
   color: var(--amber-700);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 550;
 }
 
@@ -1049,7 +1043,7 @@ onBeforeUnmount(stopPoll)
 .sub {
   margin: 0;
   max-width: 62ch;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -1062,15 +1056,25 @@ onBeforeUnmount(stopPoll)
 
 /* ---------- 按钮 ---------- */
 .btn {
-  padding: 7px 14px;
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: #fff;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-base);
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -1098,7 +1102,7 @@ onBeforeUnmount(stopPoll)
 
 .btn.tiny {
   padding: 3px 9px;
-  font-size: 12.5px;
+  font-size: 14.5px;
 }
 
 .btn.tiny.on {
@@ -1122,7 +1126,7 @@ onBeforeUnmount(stopPoll)
   padding: 10px 14px;
   margin-bottom: 16px;
   border-radius: 7px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.6;
 }
 
@@ -1183,7 +1187,7 @@ onBeforeUnmount(stopPoll)
 .field label {
   display: block;
   margin-bottom: 6px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1195,7 +1199,7 @@ onBeforeUnmount(stopPoll)
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-family: inherit;
   resize: vertical;
 }
@@ -1215,14 +1219,8 @@ onBeforeUnmount(stopPoll)
 }
 
 .form-error {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--danger);
-}
-
-.form-note {
-  margin: 12px 0 0;
-  font-size: 12.5px;
-  color: var(--text-3);
 }
 
 /* ---------- 计划列表 ---------- */
@@ -1273,13 +1271,13 @@ onBeforeUnmount(stopPoll)
 }
 
 .plan-meta {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
 .plan-err {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--danger);
 }
 
@@ -1339,7 +1337,7 @@ onBeforeUnmount(stopPoll)
 
 .detail-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -1384,14 +1382,14 @@ onBeforeUnmount(stopPoll)
 }
 
 .day-index {
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text);
 }
 
 .day-date {
   margin-left: 8px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1403,12 +1401,12 @@ onBeforeUnmount(stopPoll)
 }
 
 .day-prog {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
 .day-min {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1416,7 +1414,7 @@ onBeforeUnmount(stopPoll)
 .day-goal {
   margin: 0;
   padding: 12px 16px 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -1426,7 +1424,7 @@ onBeforeUnmount(stopPoll)
   margin-left: 8px;
   padding: 1px 7px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 400;
 }
 
@@ -1471,7 +1469,7 @@ onBeforeUnmount(stopPoll)
 }
 
 .item-kp {
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 500;
   line-height: 1.5;
   color: var(--text);
@@ -1479,14 +1477,14 @@ onBeforeUnmount(stopPoll)
 
 .item-sum {
   margin: 5px 0 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
 
 .item-evi {
   margin: 5px 0 0;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -1498,7 +1496,7 @@ onBeforeUnmount(stopPoll)
 }
 
 .item-est {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1517,7 +1515,7 @@ onBeforeUnmount(stopPoll)
   border-radius: 4px;
   background: var(--surface);
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 14px;
   font-family: inherit;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
@@ -1542,15 +1540,25 @@ onBeforeUnmount(stopPoll)
 
 /* ---------- 空状态 / 加载 ---------- */
 .empty {
-  padding: 24px 0;
-  font-size: 13.5px;
+  /*
+   * 空状态也要像"一个可以开始的地方"，而不是一行灰字。
+   * 给虚线边框 + 淡色底，让它读起来像一个待填的槽位。
+   */
+  margin: 18px 0;
+  padding: 34px 28px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(246, 244, 253, 0.6));
+  font-size: 14.5px;
   color: var(--text-2);
-  line-height: 1.7;
+  line-height: 1.75;
+  text-align: center;
 }
 
 .empty.small {
-  padding: 10px 16px;
-  font-size: 12.5px;
+  padding: 12px 18px;
+  font-size: 14.5px;
+  text-align: left;
 }
 
 .error-text {
@@ -1570,12 +1578,12 @@ onBeforeUnmount(stopPoll)
 
 .generating-box p {
   margin: 0 0 6px;
-  font-size: 13.5px;
+  font-size: 14.5px;
 }
 
 .generating-box .muted {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 14.5px;
 }
 
 /* ---------- 转圈 ---------- */
@@ -1649,7 +1657,7 @@ onBeforeUnmount(stopPoll)
 
 .quiz-sub {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1683,7 +1691,7 @@ onBeforeUnmount(stopPoll)
 
 .quiz-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
   line-height: 1.6;
 }
@@ -1706,12 +1714,12 @@ onBeforeUnmount(stopPoll)
   border-radius: 20px;
   background: var(--surface-2);
   color: var(--accent-600);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 550;
 }
 
 .q-diff {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--amber-700);
   background: var(--warn-bg);
   padding: 2px 8px;
@@ -1745,7 +1753,7 @@ onBeforeUnmount(stopPoll)
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-family: inherit;
   line-height: 1.6;
   text-align: left;
@@ -1816,7 +1824,7 @@ onBeforeUnmount(stopPoll)
 
 .q-verdict {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--danger);
 }
@@ -1828,14 +1836,14 @@ onBeforeUnmount(stopPoll)
 .q-answer {
   margin-left: 8px;
   font-weight: 400;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
 .q-expl,
 .q-hint {
   margin: 7px 0 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.7;
   color: var(--text-2);
   white-space: pre-wrap;
@@ -1859,13 +1867,13 @@ onBeforeUnmount(stopPoll)
   padding: 9px 12px;
   border-radius: 7px;
   background: var(--surface-2);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
 }
 
 .btn.tiny.primary {
   padding: 4px 11px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   border-color: var(--accent-600);
   background: var(--accent-600);
   color: #fff;

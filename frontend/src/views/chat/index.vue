@@ -481,9 +481,6 @@ onBeforeUnmount(() => {
       <div class="head">
         <div>
           <h1>问资料</h1>
-          <p class="sub">
-            只从本课程已入库的资料里找答案，每句结论都带原文页码。找不到会直说，不会编。
-          </p>
         </div>
         <label v-if="courses.length" class="course-pick">
           <span class="sr-only">选择课程</span>
@@ -600,7 +597,6 @@ onBeforeUnmount(() => {
 
       <p class="foot">
         <span class="ws-state" :class="wsStatus">{{ wsStatusLabel[wsStatus] }}</span>
-        <span>Enter 发送 · Shift+Enter 换行</span>
       </p>
     </main>
 
@@ -687,9 +683,10 @@ onBeforeUnmount(() => {
 /* ---------- 主体 ---------- */
 .body {
   width: 100%;
-  max-width: 880px;
+  /* 版心放宽：字号整体上调后，880px 会让每行只有 30 来个字，读起来很挤 */
+  max-width: 980px;
   margin: 0 auto;
-  padding: 28px 32px 26px;
+  padding: 34px 38px 30px;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -705,16 +702,17 @@ onBeforeUnmount(() => {
 }
 
 .head h1 {
-  font-size: 27px;
+  font-family: var(--font-serif);
+  font-size: var(--fs-3xl);
   margin: 0 0 9px;
-  letter-spacing: -0.02em;
-  color: var(--text);
+  letter-spacing: -0.03em;
+  color: var(--ink-900);
 }
 
 .sub {
   margin: 0;
   max-width: 60ch;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -725,7 +723,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 550;
   font-family: inherit;
   cursor: pointer;
@@ -751,36 +749,54 @@ onBeforeUnmount(() => {
 
 .empty-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
+  /*
+   * 这是空的问答页里唯一一句"邀请"，是整页视觉焦点。
+   * 原来 16px，和正文几乎一样大，撑不起焦点。
+   * 提到 26px + 衬线体：中文衬线在小字号含混，在 26px 以上才显气质，
+   * 也把"这是一个可以开始的地方"讲清楚。
+   */
+  font-family: var(--font-serif);
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
 }
 
 .suggestions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
   width: 100%;
-  max-width: 620px;
+  max-width: 780px;
 }
 
 .suggestion {
-  padding: 12px 15px;
+  /* 卡片放大：原来 12×15 的 padding 让 13.5px 的字几乎顶到边上 */
+  padding: 17px 20px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(10px);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-base);
+  line-height: 1.5;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  box-shadow: var(--shadow-1);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-.suggestion:hover:not(:disabled) {
-  border-color: var(--accent-400);
-  background: var(--accent-50);
-  box-shadow: var(--shadow-1);
+@media (hover: hover) and (pointer: fine) {
+  .suggestion:hover:not(:disabled) {
+    border-color: var(--accent-400);
+    background: var(--accent-50);
+    box-shadow: var(--shadow-2);
+    transform: translateY(-2px);
+  }
 }
 
 .suggestion:disabled {
@@ -790,7 +806,7 @@ onBeforeUnmount(() => {
 
 .empty-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -808,7 +824,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -892,11 +908,15 @@ onBeforeUnmount(() => {
   color: var(--accent-600);
   opacity: 0.55;
   flex-shrink: 0;
+  transition: opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 
-.cite.clickable:hover .cite-go {
-  opacity: 1;
-  transform: translateX(1px);
+@media (hover: hover) and (pointer: fine) {
+  .cite.clickable:hover .cite-go {
+    opacity: 1;
+    transform: translateX(2px);
+  }
 }
 
 .cite-no {
@@ -907,7 +927,7 @@ onBeforeUnmount(() => {
   border-radius: 5px;
   background: var(--accent-100);
   color: var(--accent-700);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -926,12 +946,12 @@ onBeforeUnmount(() => {
 }
 
 .cite-title {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
 .cite-page {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--accent-700);
   font-weight: 550;
   font-variant-numeric: tabular-nums;
@@ -939,8 +959,8 @@ onBeforeUnmount(() => {
 
 .cite-snippet {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.65;
+  font-size: var(--fs-sm);
+  line-height: 1.68;
   color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -950,7 +970,7 @@ onBeforeUnmount(() => {
 
 /* 思考过程 */
 .thinking {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -976,8 +996,9 @@ onBeforeUnmount(() => {
 }
 
 .answer-text {
-  font-size: 14.5px;
-  line-height: 1.85;
+  /* 正文提到 16px：中文在 14.5px 下长时间阅读会累 */
+  font-size: var(--fs-md);
+  line-height: 1.88;
   word-break: break-word;
 }
 
@@ -991,15 +1012,15 @@ onBeforeUnmount(() => {
 }
 
 .answer-text :deep(h2) {
-  font-size: 17px;
+  font-size: 20px;
 }
 
 .answer-text :deep(h3) {
-  font-size: 15.5px;
+  font-size: 18px;
 }
 
 .answer-text :deep(h4) {
-  font-size: 14.5px;
+  font-size: 16px;
 }
 
 .answer-text :deep(p) {
@@ -1032,7 +1053,7 @@ onBeforeUnmount(() => {
   border-left: 2px solid var(--accent-400);
   background: var(--accent-50);
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.75;
 }
 
@@ -1041,7 +1062,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: var(--surface-2);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 14.5px;
 }
 
 .answer-text :deep(.md-table-wrap) {
@@ -1052,7 +1073,7 @@ onBeforeUnmount(() => {
 .answer-text :deep(table) {
   border-collapse: collapse;
   width: 100%;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -1074,7 +1095,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1114,7 +1135,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 10px 13px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -1131,7 +1152,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding-top: 6px;
   border-top: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1152,19 +1173,24 @@ onBeforeUnmount(() => {
 .composer {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
-  padding: 11px 12px;
-  margin-top: 14px;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-top: 16px;
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
-  transition: border-color 0.15s, box-shadow 0.15s;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lift);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .composer:focus-within {
   border-color: var(--accent-500);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 14%, transparent);
+  /* 聚焦时给一圈柔和的外发光，代替原来那条硬描边 */
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent-500) 13%, transparent),
+    var(--shadow-lift);
 }
 
 .input {
@@ -1176,8 +1202,8 @@ onBeforeUnmount(() => {
   resize: none;
   background: transparent;
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--fs-md);
+  line-height: 1.65;
   font-family: inherit;
 }
 
@@ -1190,16 +1216,24 @@ onBeforeUnmount(() => {
 }
 
 .btn {
-  padding: 8px 15px;
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: #fff;
   color: var(--text);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-base);
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.14s, border-color 0.14s;
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -1236,7 +1270,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   margin: 9px 2px 0;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -1287,7 +1321,7 @@ onBeforeUnmount(() => {
 
 .modal-desc {
   margin: 0 0 12px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -1299,7 +1333,7 @@ onBeforeUnmount(() => {
   background: var(--warn-bg);
   border: 1px solid color-mix(in srgb, var(--warn) 18%, transparent);
   color: var(--amber-700);
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -1310,7 +1344,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.6;
   max-height: 160px;
   overflow: auto;
@@ -1382,7 +1416,7 @@ onBeforeUnmount(() => {
 
 .cite-dialog-meta {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3, var(--text-2));
   font-variant-numeric: tabular-nums;
 }
@@ -1419,7 +1453,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   margin: 24px 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
   justify-content: center;
 }
@@ -1449,21 +1483,21 @@ onBeforeUnmount(() => {
 }
 
 .page-no {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--accent-700);
   font-variant-numeric: tabular-nums;
 }
 
 .page-trunc {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3, var(--text-2));
 }
 
 .page-text {
   margin: 0;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.75;
   color: var(--text);
   white-space: pre-wrap;
@@ -1485,7 +1519,7 @@ onBeforeUnmount(() => {
   padding: 11px 18px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-2);
 }
 

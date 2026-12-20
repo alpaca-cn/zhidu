@@ -145,9 +145,6 @@ function wrongHint(w: WeakPoint): string {
       <header class="head">
         <div>
           <h1>班级学情</h1>
-          <p class="sub">
-            综合自评、答题正确率与错题密度折算的 0–100 分；分数低不代表笨，代表还没练到位。
-          </p>
         </div>
         <div class="head-actions">
           <label v-if="teacherCourses.length > 1" class="select-wrap">
@@ -177,25 +174,16 @@ function wrongHint(w: WeakPoint): string {
             <strong class="card-value" :class="scoreTone(stats.avgScore)">
               {{ fmtScore(stats.avgScore) }}
             </strong>
-            <span class="card-hint">
-              {{ stats.avgScore === null ? '还没有学情数据' : '只统计有学习记录的学生' }}
-            </span>
           </div>
           <div class="card">
             <span class="card-label">学生人数</span>
             <strong class="card-value">{{ stats.studentCount }}</strong>
-            <span class="card-hint">不含教师</span>
-          </div>
-          <div class="card wide">
-            <span class="card-label">口径</span>
-            <p class="card-note">{{ stats.note }}</p>
           </div>
         </section>
 
         <!-- 班级薄弱点 -->
         <section v-if="stats.weakPoints.length" class="panel">
           <h2 class="panel-title">班级共性薄弱点</h2>
-          <p class="panel-sub">多个人卡在同一个知识点上，说明讲法或练习量需要调整。</p>
           <ul class="weak-list">
             <li v-for="w in stats.weakPoints" :key="w.knowledgePoint" class="weak-row">
               <div class="weak-head">
@@ -216,7 +204,6 @@ function wrongHint(w: WeakPoint): string {
           <div class="panel-head">
             <div>
               <h2 class="panel-title">学生进度</h2>
-              <p class="panel-sub">默认按分数升序——先看进度落后的。</p>
             </div>
             <div class="sort">
               <button
@@ -310,7 +297,7 @@ function wrongHint(w: WeakPoint): string {
 
 .sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-3);
   max-width: 60ch;
   line-height: 1.7;
@@ -329,19 +316,30 @@ function wrongHint(w: WeakPoint): string {
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   font-family: inherit;
 }
 
 .btn {
-  padding: 7px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: #fff;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-base);
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -372,7 +370,7 @@ function wrongHint(w: WeakPoint): string {
 }
 
 .card-label {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
   letter-spacing: 0.02em;
 }
@@ -395,18 +393,6 @@ function wrongHint(w: WeakPoint): string {
 }
 .card-value.none {
   color: var(--text-3);
-}
-
-.card-hint {
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.card-note {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-2);
-  line-height: 1.65;
 }
 
 /* ---------- 面板 ---------- */
@@ -432,12 +418,6 @@ function wrongHint(w: WeakPoint): string {
   color: var(--text);
 }
 
-.panel-sub {
-  margin: 0 0 14px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
 .sort {
   display: flex;
   gap: 4px;
@@ -450,7 +430,7 @@ function wrongHint(w: WeakPoint): string {
   border-radius: 14px;
   background: transparent;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 14px;
   font-family: inherit;
   cursor: pointer;
 }
@@ -484,12 +464,12 @@ function wrongHint(w: WeakPoint): string {
 }
 
 .weak-name {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
 }
 
 .weak-meta {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
   flex: 0 0 auto;
 }
@@ -529,13 +509,13 @@ function wrongHint(w: WeakPoint): string {
 }
 
 .stu-name {
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text);
   margin-right: 8px;
 }
 
 .stu-meta {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -559,7 +539,7 @@ function wrongHint(w: WeakPoint): string {
 }
 
 .stu-score-unit {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
   margin-left: 2px;
 }
@@ -576,7 +556,7 @@ function wrongHint(w: WeakPoint): string {
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: 14px;
 }
 
 .chip.more {
@@ -586,18 +566,19 @@ function wrongHint(w: WeakPoint): string {
 .stu-ok {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
 /* ---------- 状态 ---------- */
 .empty {
-  padding: 28px 20px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  padding: 34px 22px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(246, 244, 253, 0.6));
   text-align: center;
-  font-size: 13px;
-  color: var(--text-3);
+  font-size: 14.5px;
+  color: var(--text-2);
   line-height: 1.8;
 }
 
@@ -606,7 +587,7 @@ function wrongHint(w: WeakPoint): string {
   border-radius: 8px;
   background: #fdf2f0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sr-only {
