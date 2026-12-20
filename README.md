@@ -11,6 +11,14 @@
 
 ---
 
+## 在线作品（评审入口）
+
+- **在线地址：** <http://121.40.103.221/>（评审期间保持在线，HTTP 80；线上为 2C4G 精简部署）
+- **演示账号：** 教师 `teacher01 / 123456`（张老师）；学生 `student01 / 123456`（同学A）。登录页底部可一键填充用户名与密码，图形验证码按图片输入 4 位数字。
+- **开箱即用的演示数据：** 公共资料库 4 份自编 docx/pdf → 教师“操作系统”课程含《第3章 处理机调度与死锁.pptx》（141 切片）；学生“期末冲刺”复习计划（6 天 44 考点、自测题 10 道）；作业“第三章 死锁：银行家算法练习”（学生01：AI 草稿 60 / 教师确认 88；学生02：AI 草稿 72 待确认）；3 条错题；学生01 钱包、充值订单与流水。
+
+---
+
 ## 与学习通的关系
 
 前面几版把定位写成「给学习通装一个助教」，这个说法会误导，这里说清楚：
@@ -76,7 +84,25 @@ MySQL 8（业务 + ngram 全文 + 向量 BLOB） · Redis 7 · MinIO
 
 ---
 
-## 快速开始（本地）
+## 快速开始
+
+### 方式 A：Docker Compose 一键启动（与线上同构）
+
+```bash
+# 1) 准备环境变量（不要提交到 git）
+cp deploy/.env.example deploy/.env
+# 编辑 deploy/.env：MYSQL_ROOT_PASSWORD / INTERNAL_TOKEN / EMBEDDING_API_KEY /
+#                   LLM_BASE_URL / LLM_API_KEY / LLM_MODEL / JWT_SECRET / HTTP_PORT
+
+# 2) 构建并启动（mysql / redis / java / agent / frontend 五个容器）
+docker compose -f scripts/docker-compose.slim.yml --env-file deploy/.env up -d --build
+
+# 3) 打开 http://localhost:${HTTP_PORT:-80}
+```
+
+首次启动会自动建表（`scripts/init-schema.sql` 的种子数据在本地开发 compose 中生效；线上 slim 部署由 Flyway/启动逻辑与 `WalletService.ensureSchema` 建表），`PublicLibraryService` 会把 `backend-java/src/main/resources/public-library/` 下 4 份预置资料入库并向量化。没有真实大模型 Key 时：问答不可用（显示“智能层暂时不可用”），但上传/解析/检索降级（BM25）/复习计划（规则模式）仍可用。
+
+### 方式 B：本地开发（Windows + WSL，详见下文）
 
 ### 0. 前置
 
@@ -252,8 +278,12 @@ zhidu/
 - 线上部署为 **2 vCPU / 4 GiB 精简版**：不用 Elasticsearch（改成 MySQL ngram 全文 + 内存暴力余弦），不用 Kafka（改成轮询表）
 - **不支持多模态**（图片理解 / 图片生成），明确列为未实现部分
 - 检索为单机内存实现，面向单课程演示场景，规模化需替换 `SearchBackend` 实现
-- 未做订阅计费与在线支付
+- **余额充值为演示用“模拟微信支付”**：下单/支付/取消/充值记录/额度流水/问答按 usage 扣 LLM 额度均为真实落库，但没有接入真实支付渠道与订阅周期
 - 余额与账本无自动对账
+- **未做平台端运营管理后台**（套餐上架/租户/营收看板）；当前仅有用户级个人中心与钱包
+- **未做 RAG 知识图谱可视化**：当前以引用卡、原文页码高亮、考点列表呈现可溯源
+- 问答运行历史不落库（run 状态在内存）；验证码/失败计数/token 吊销表为单实例内存存储
+- 无 HTTPS/域名证书；无邮箱/短信验证与忘记密码；无分片上传/断点续传
 
 ---
 
