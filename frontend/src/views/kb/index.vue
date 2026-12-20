@@ -13,7 +13,7 @@
  *   - 「预览」打开三栏 PDF 阅读器看原文件（PDF 原件 / PPTX·DOCX 渲染版）；
  *     没有原文件的旧资料回退到解析文本预览。
  */
-import { computed, markRaw, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, markRaw, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   createFolder,
   createCourse,
@@ -356,7 +356,14 @@ async function ensurePdfLib(): Promise<any> {
 async function renderPdfPage(): Promise<void> {
   const canvas = pdfCanvas.value
   const doc = pdfDoc.value
-  if (!canvas || !doc || pdfRendering.value) return
+  if (!doc) return
+  if (!canvas) {
+    // 原来这里和 pdfRendering 一起被静默 return 掉，导致「画布还没挂上」
+    // 这种情况完全看不出来（页面一片空白、也没报错）。分开判、给提示。
+    previewError.value = '预览区域尚未就绪，请重新打开预览'
+    return
+  }
+  if (pdfRendering.value) return
   pdfRendering.value = true
   try {
     const page = await doc.getPage(pdfPageNo.value)
@@ -368,17 +375,20 @@ async function renderPdfPage(): Promise<void> {
     } else if (pdfFit.value === 'window' && container) {
       scale = Math.min((container.clientWidth - 48) / baseVp.width, (container.clientHeight - 48) / baseVp.height)
     }
+    // 容器尺寸还没算出来（display:none / 刚挂载）时 clientWidth 为 0，
+    // scale 会变成 0 或负数，canvas 宽高被设成 0，画出来就是空白。
+    // 兜底回落到 1.0，至少能画出一页可读的内容。
+    if (!Number.isFinite(scale) || scale <= 0) {
+      scale = 1.0
+    }
     scale = Math.max(0.2, Math.min(scale, 4))
     const vp = page.getViewport({ scale })
     const dpr = window.devicePixelRatio || 1
-    canvas.width = Math.floor(vp.width * dpr)
-    canvas.height = Math.floor(vp.height * dpr)
+    canvas.width = Math.max(1, Math.floor(vp.width * dpr))
+    canvas.height = Math.max(1, Math.floor(vp.height * dpr))
     canvas.style.width = vp.width + 'px'
     canvas.style.height = vp.height + 'px'
-    const ctx = canvas.getContext('2d')!
-    // pdfjs 6.x 的 RenderParameters 要求显式传 canvas（canvasContext 仅作兼容），
-    // 且传 canvas 时不能再带 canvasContext —— 否则内部读私有字段报
-    // "Cannot read from private field"。
+    // 传 canvas 时 pdfjs 内部会自己 getContext；这里不再单独取，避免两处不一致
     await page.render({
       canvas,
       viewport: vp,
@@ -417,7 +427,11 @@ async function openPreview(doc: DocumentItem): Promise<void> {
       pdfPageCount.value = loaded.numPages
       pdfPageNo.value = 1
       previewLoading.value = false
-      await new Promise((r) => setTimeout(r, 60))
+      // 等 Vue 把 <canvas> 真正挂进 DOM 再画。
+      // 原来这里写的是 setTimeout(60)——运气好时能赶上，赶不上时
+      // renderPdfPage 看到 pdfCanvas 还是 null 就直接 return，
+      // 画布永远空白且不报错（大文件解析慢时必现）。nextTick 是确定性的。
+      await nextTick()
       await renderPdfPage()
       return
     }
@@ -503,7 +517,8 @@ async function switchPreviewTab(mode: 'pdf' | 'text'): Promise<void> {
       return
     }
     previewMode.value = 'pdf'
-    await new Promise((r) => setTimeout(r, 60))
+    // 从「原文」切回「PDF」时 canvas 是重新创建的，同样要等 DOM 落地再画
+    await nextTick()
     if (pdfDoc.value) await renderPdfPage()
   }
 }
