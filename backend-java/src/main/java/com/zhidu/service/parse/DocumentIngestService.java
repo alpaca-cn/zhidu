@@ -107,16 +107,26 @@ public class DocumentIngestService {
             long chunkCount = chunkRepository.countByDocumentId(doc.getId());
             if (doc.getStatus() == DocumentEntity.Status.COMPLETED && chunkCount > 0) {
                 // 老数据可能没有存原文件（D1/D2 时期只落切片），补存一次供预览
+                boolean dirty = false;
                 if (doc.getObjectKey() == null || doc.getObjectKey().isBlank()) {
                     try {
                         String key = fileStorage.save(doc.getId(), fileName,
                                 new java.io.ByteArrayInputStream(original));
                         doc.setObjectKey(key);
-                        doc.setUpdatedAt(LocalDateTime.now());
-                        documentRepository.save(doc);
+                        dirty = true;
                     } catch (Exception e) {
                         log.warn("补存原文件失败 docId={}: {}", doc.getId(), e.getMessage());
                     }
+                }
+                // 老数据的 size_bytes 全是 0（早期 doIngest 没写），重传同一文件时顺手修正
+                if ((doc.getSizeBytes() == null || doc.getSizeBytes() == 0)
+                        && original != null && original.length > 0) {
+                    doc.setSizeBytes((long) original.length);
+                    dirty = true;
+                }
+                if (dirty) {
+                    doc.setUpdatedAt(LocalDateTime.now());
+                    documentRepository.save(doc);
                 }
                 log.info("文档已存在，跳过入库: id={} name={}", doc.getId(), doc.getName());
                 return new IngestResult(doc.getId(), 0, (int) chunkCount, doc.getExt());
@@ -200,6 +210,12 @@ public class DocumentIngestService {
           doc.setVectorStatus(DocumentEntity.VectorStatus.PENDING);
           doc.setErrorMsg(null);
           doc.setUpdatedAt(LocalDateTime.now());
+          // 文件大小在**这里**落库：所有入库路径（上传 / 种子预置 / 测试脚本）都汇到
+          // doIngest，之前只在 PublicLibraryService 里回填，上传路径一直是 0。
+          // 前端知识库列表按 sizeBytes 显示「—」，因而全部资料都显示不出大小。
+          if (original != null && original.length > 0) {
+              doc.setSizeBytes((long) original.length);
+          }
 
           // 6. 保存原文件（供「查看原文件」预览与下载）。失败不影响入库主流程。
           if (doc.getObjectKey() == null || doc.getObjectKey().isBlank()) {

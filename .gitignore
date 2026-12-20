@@ -95,6 +95,11 @@ docs/screenshots/*.mp4
 *.zip
 *.mp4
 
+# ---- 用户上传的原文件存储目录（FileStorageService 落盘位置）----
+# 里面的内容是真实用户/预置资料的原始文件（docx/pdf），体积大且含文档原文，
+# 绝不应该进仓库。种子资料本身在 backend-java/src/main/resources/public-library/。
+backend-java/data/
+
 # ---- M3 本地验证产物（真实课件切片 / 出题结果，体积大且含课件原文）----
 agent-python/.test_chunks.json
 agent-python/chunks.json

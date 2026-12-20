@@ -158,6 +158,7 @@ public class PublicLibraryService implements ApplicationRunner {
               DocumentEntity d = existing.get();
               // 上次启动时可能在「原文件目录权限不足 / 旧版本未保存原文件」情况下入库的，
               // 这里补存一次原文件，供「查看原文件」预览使用。
+              boolean dirty = false;
               if (d.getObjectKey() == null || d.getObjectKey().isBlank()) {
                   try {
                       ClassPathResource r = new ClassPathResource("public-library/" + fileName);
@@ -165,15 +166,30 @@ public class PublicLibraryService implements ApplicationRunner {
                           try (InputStream in = r.getInputStream()) {
                               String key = fileStorage.save(d.getId(), fileName, in);
                               d.setObjectKey(key);
-                              d.setSizeBytes(r.contentLength());
-                              d.setUpdatedAt(java.time.LocalDateTime.now());
-                              documentRepository.save(d);
-                              log.info("预置资料补存原文件: {} → docId={}", fileName, d.getId());
+                              dirty = true;
                           }
                       }
                   } catch (Exception e) {
                       log.warn("补存预置资料原文件失败 {}: {}", fileName, e.getMessage());
                   }
+              }
+              // 文件大小与是否存了原文件无关：老版本 doIngest 从不写 size_bytes，
+              // 所以这里必须独立判一次，否则知识库列表里预置资料的大小永远是 0。
+              if (d.getSizeBytes() == null || d.getSizeBytes() == 0) {
+                  try {
+                      long len = res.contentLength();
+                      if (len > 0) {
+                          d.setSizeBytes(len);
+                          dirty = true;
+                      }
+                  } catch (Exception e) {
+                      log.warn("回填预置资料大小失败 {}: {}", fileName, e.getMessage());
+                  }
+              }
+              if (dirty) {
+                  d.setUpdatedAt(java.time.LocalDateTime.now());
+                  documentRepository.save(d);
+                  log.info("预置资料补正: {} → docId={} size={}", fileName, d.getId(), d.getSizeBytes());
               }
               // 上次启动时向量化可能没完成（比如外部 embedding 暂时不可用），补触发一次
               if (d.getVectorStatus() != DocumentEntity.VectorStatus.COMPLETED) {
