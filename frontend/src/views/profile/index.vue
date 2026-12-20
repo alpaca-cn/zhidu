@@ -166,7 +166,6 @@ onMounted(async () => {
       <div class="head">
         <div>
           <h1>个人中心</h1>
-          <p class="sub">查看账号信息、账户额度与充值记录。</p>
         </div>
       </div>
 
@@ -263,7 +262,6 @@ onMounted(async () => {
               <button type="button" class="btn primary wide" :disabled="paying" @click="submitOrder">
                 {{ paying ? '处理中…' : '微信支付（演示）' }}
               </button>
-              <small class="pay-tip">演示环境为模拟支付：点击后立即到账，不产生真实扣款。</small>
             </div>
           </div>
         </section>
@@ -342,7 +340,7 @@ onMounted(async () => {
 }
 .sub {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 .state {
@@ -380,7 +378,7 @@ onMounted(async () => {
 }
 .card-head small {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 14px;
 }
 .account-top {
   display: flex;
@@ -411,7 +409,7 @@ onMounted(async () => {
   border-radius: 999px;
   background: var(--accent-50);
   color: var(--accent-700);
-  font-size: 11.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .kv {
@@ -424,7 +422,7 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .kv dt {
   color: var(--text-3);
@@ -437,16 +435,26 @@ onMounted(async () => {
   word-break: break-all;
 }
 .btn {
-  padding: 8px 14px;
-  border-radius: 10px;
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .btn:hover {
   background: var(--surface-2);
@@ -480,7 +488,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 .pwd-form input,
@@ -489,7 +497,7 @@ onMounted(async () => {
   padding: 0 11px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text);
   background: #fff;
   outline: none;
@@ -525,7 +533,7 @@ onMounted(async () => {
   background: linear-gradient(135deg, #4a52d9, #737bfd);
 }
 .token-label {
-  font-size: 12px;
+  font-size: 14px;
   opacity: 0.86;
   letter-spacing: 0.04em;
 }
@@ -536,7 +544,7 @@ onMounted(async () => {
   font-variant-numeric: tabular-nums;
 }
 .token-sub {
-  font-size: 11.5px;
+  font-size: 14px;
   opacity: 0.82;
 }
 .pkg-list {
@@ -582,12 +590,12 @@ onMounted(async () => {
   color: var(--accent-700);
 }
 .pkg-tokens {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--accent-700);
   font-weight: 500;
 }
 .pkg-desc {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
   line-height: 1.5;
 }
@@ -600,11 +608,6 @@ onMounted(async () => {
   flex-direction: column;
   gap: 8px;
 }
-.pay-tip {
-  color: var(--text-3);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
 .records {
   margin-top: 18px;
 }
@@ -614,7 +617,7 @@ onMounted(async () => {
 .tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 14.5px;
   white-space: nowrap;
 }
 .tbl th {
@@ -622,7 +625,7 @@ onMounted(async () => {
   padding: 8px 10px;
   color: var(--text-3);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 14px;
   border-bottom: 1px solid var(--line);
 }
 .tbl td {
@@ -648,7 +651,7 @@ onMounted(async () => {
 .status {
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .status.paid {
@@ -667,7 +670,7 @@ onMounted(async () => {
   border: 0;
   background: none;
   color: var(--accent-700);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
   padding: 0 6px 0 0;
@@ -685,7 +688,7 @@ onMounted(async () => {
   margin: 0 0 12px;
   padding: 10px 13px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .msg.error {
   background: #fbeae7;

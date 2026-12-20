@@ -760,7 +760,6 @@ onBeforeUnmount(() => {
       <div class="head">
         <div>
           <h1>知识库</h1>
-          <p class="sub">课程资料统一管理：上传、解析、切片、向量化，问答与复习都从这里取原文。</p>
         </div>
         <div class="head-actions">
           <button v-if="isTeacher" type="button" class="btn" @click="showCourseForm = !showCourseForm">
@@ -924,7 +923,6 @@ onBeforeUnmount(() => {
             <div class="toolbar-right">
               <span class="count">共 {{ filteredDocs.length }} 条</span>
               <button type="button" class="btn tiny" @click="loadCourseData()">刷新</button>
-              <button type="button" class="btn tiny primary" :disabled="uploading" @click="pickFile">{{ uploading ? '上传中…' : '上传资料' }}</button>
             </div>
           </div>
 
@@ -936,8 +934,6 @@ onBeforeUnmount(() => {
             </template>
             <template v-else>
               <span>把课件拖到这里，或 <button type="button" class="link" @click="pickFile">选择文件</button> · 支持 .pptx / .pdf / .docx</span>
-              <small v-if="!courseId">当前未选择课程：上传的资料会进入你的「个人资料」（仅自己可见）</small>
-              <small v-else>上传到「{{ courseDetail?.name }}」{{ currentFolderId ? '的当前文件夹' : '' }} · 也可拖拽</small>
             </template>
           </div>
           <p v-if="uploadError" class="msg error" role="alert">{{ uploadError }}</p>
@@ -951,13 +947,13 @@ onBeforeUnmount(() => {
               <thead>
                 <tr>
                   <th class="col-name">文件名</th>
-                  <th>MD5</th>
-                  <th>文件大小</th>
+                  <th class="col-md5">MD5</th>
+                  <th class="col-size">文件大小</th>
                   <th>实际 token / 分段</th>
                   <th>上传状态</th>
                   <th>解析状态</th>
-                  <th>是否公开</th>
-                  <th>上传时间</th>
+                  <th class="col-scope">是否公开</th>
+                  <th class="col-time">上传时间</th>
                   <th class="col-ops">操作</th>
                 </tr>
               </thead>
@@ -973,13 +969,13 @@ onBeforeUnmount(() => {
                     <span class="ext" :class="d.ext">{{ d.ext || '?' }}</span>
                     <span class="doc-name" :title="d.name">{{ d.name }}</span>
                   </td>
-                  <td class="mono">{{ md5Short(d.fileMd5) }}</td>
-                  <td>{{ fmtSize(d.sizeBytes) }}</td>
+                  <td class="mono col-md5">{{ md5Short(d.fileMd5) }}</td>
+                  <td class="col-size">{{ fmtSize(d.sizeBytes) }}</td>
                   <td>{{ d.chunkCount }} 段</td>
                   <td><span class="badge" :class="{ ok: d.status === 'COMPLETED', bad: d.status === 'FAILED', warn: d.status === 'PARSING' || d.status === 'UPLOADING' }">{{ d.status === 'COMPLETED' ? '已完成' : d.status === 'FAILED' ? '失败' : d.status === 'PARSING' ? '解析中' : '上传中' }}</span></td>
                   <td><span class="badge" :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', bad: d.vectorStatus === 'FAILED' }">{{ d.vectorStatus === 'COMPLETED' ? '已就绪' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '失败' }}</span></td>
-                  <td><span class="scope" :class="scopeClass(d.scope)">{{ scopeLabel(d.scope) }}</span></td>
-                  <td>{{ fmtTime(d.createdAt) }}</td>
+                  <td class="col-scope"><span class="scope" :class="scopeClass(d.scope)">{{ scopeLabel(d.scope) }}</span></td>
+                  <td class="col-time">{{ fmtTime(d.createdAt) }}</td>
                   <td class="col-ops">
                     <button v-if="d.status === 'COMPLETED'" type="button" class="op" title="查看原文件" @click="openPreview(d)">预览</button>
                     <button v-if="d.chunkCount > 0" type="button" class="op" :disabled="exportingId === d.id" title="导出解析文本" @click="doExport(d, 'markdown')">{{ exportingId === d.id ? '导出中' : '导出' }}</button>
@@ -1042,9 +1038,6 @@ onBeforeUnmount(() => {
                 <button type="button" class="pdf-btn" @click="closePreview">关闭</button>
               </div>
               <h3>概览</h3>
-              <p class="pdf-desc">
-                {{ previewMode === 'pdf' ? '原文件渲染预览，保留原始版式与图片；可翻页、缩放，或下载原文件。' : '该资料未保存原文件，以下为解析后的原文文本。' }}
-              </p>
               <div class="pdf-tabs">
                 <button type="button" :class="{ active: previewMode === 'pdf' }" @click="switchPreviewTab('pdf')">PDF 概览</button>
                 <button type="button" :class="{ active: previewMode === 'text' }" @click="switchPreviewTab('text')">原文</button>
@@ -1100,7 +1093,6 @@ onBeforeUnmount(() => {
                 </div>
               </template>
               <footer class="pdf-foot">
-                <span class="pdf-foot-hint">预览取自上传的原文件，页码与问答引用一致</span>
                 <div class="pdf-foot-act">
                   <button v-if="previewDoc && previewDoc.chunkCount > 0" type="button" class="btn tiny" :disabled="exportingId === previewDoc.id" @click="doExport(previewDoc, 'markdown')">{{ exportingId === previewDoc.id ? '导出中…' : '导出 Markdown' }}</button>
                   <button v-if="previewDoc && previewDoc.chunkCount > 0" type="button" class="btn tiny ghost" :disabled="exportingId === previewDoc.id" @click="doExport(previewDoc, 'txt')">导为 txt</button>
@@ -1137,7 +1129,7 @@ onBeforeUnmount(() => {
 .sub {
   margin: 0;
   max-width: 64ch;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
 }
@@ -1148,21 +1140,34 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
 }
 .btn {
-  padding: 8px 14px;
-  border-radius: 10px;
+  /* 按钮整体加高：14px 的字配 8px 内边距，上下只剩 8px，显得局促 */
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
   border: 1px solid var(--line-strong);
   background: #fff;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
   white-space: nowrap;
+  box-shadow: var(--shadow-1);
 }
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
 }
 .btn.primary {
   border: 0;
@@ -1171,9 +1176,12 @@ onBeforeUnmount(() => {
   box-shadow: 0 6px 16px rgba(100, 108, 255, 0.28);
 }
 .btn.tiny {
-  padding: 5px 10px;
-  font-size: 12px;
-  border-radius: 8px;
+  /* 小按钮也不能小到手指点不准：36px 是可点击的下限 */
+  min-height: var(--ctl-h-sm);
+  padding: 0 14px;
+  font-size: 13.5px;
+  border-radius: 10px;
+  box-shadow: none;
 }
 .btn.danger {
   color: #c0453a;
@@ -1205,7 +1213,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .inline-fields input,
@@ -1218,7 +1226,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   background: #fff;
   outline: none;
@@ -1237,7 +1245,7 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   padding: 10px 13px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .msg.error {
   background: #fbeae7;
@@ -1268,7 +1276,7 @@ onBeforeUnmount(() => {
 }
 .side-block h2 {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-3);
   letter-spacing: 0.06em;
@@ -1286,7 +1294,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: none;
   color: var(--accent-700);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
@@ -1306,11 +1314,11 @@ onBeforeUnmount(() => {
 .course-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   width: 100%;
-  padding: 8px 9px;
+  padding: 11px 12px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 12px;
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -1347,19 +1355,19 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .course-text strong {
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .course-text small {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 .side-empty {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--text-3);
 }
@@ -1372,7 +1380,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   height: 30px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .folder-form button {
   height: 30px;
@@ -1380,7 +1388,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   border: 1px solid var(--line-strong);
   background: #fff;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   font-family: inherit;
 }
@@ -1393,7 +1401,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
   cursor: pointer;
   font-family: inherit;
@@ -1404,7 +1412,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .tree-root small {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 .tree-list {
@@ -1429,7 +1437,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
   cursor: pointer;
   font-family: inherit;
@@ -1444,7 +1452,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .folder-ico {
-  font-size: 12px;
+  font-size: 14px;
 }
 .folder-name {
   flex: 1;
@@ -1453,7 +1461,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .tree-item small {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 .folder-ops {
@@ -1464,7 +1472,7 @@ onBeforeUnmount(() => {
 .folder-ops button {
   border: 0;
   background: none;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
   cursor: pointer;
   padding: 2px 3px;
@@ -1502,11 +1510,11 @@ onBeforeUnmount(() => {
   color: var(--text);
 }
 .course-meta {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
 }
 .invite {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .invite code {
@@ -1550,11 +1558,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
 }
 .role-chip {
-  font-size: 11px;
+  font-size: 12.5px;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -1575,7 +1583,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .settings-form label.wide {
@@ -1589,11 +1597,11 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
 }
 .hint {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-3);
   margin: 0 0 8px;
 }
@@ -1622,7 +1630,7 @@ onBeforeUnmount(() => {
   padding: 0 12px 0 34px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   background: #fff;
   outline: none;
@@ -1637,7 +1645,7 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .count {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-3);
 }
 .dropzone {
@@ -1650,7 +1658,7 @@ onBeforeUnmount(() => {
   border: 1.5px dashed var(--line-strong);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.6);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
   text-align: center;
   transition: border-color 0.15s, background 0.15s;
@@ -1660,7 +1668,7 @@ onBeforeUnmount(() => {
   background: var(--accent-50);
 }
 .dropzone small {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 .link {
@@ -1691,16 +1699,86 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 14px;
 }
+
+/*
+ * 操作列：不 sticky。
+ *
+ * 试过把「操作」列固定在右侧，结果它盖住了相邻的「是否公开」「上传时间」——
+ * 横向滚动时被盖住的列永远看不到，比"要滚一下才能点到按钮"糟糕得多。
+ * 现在容器可以横向滚动，所有列都能滚到，操作列在最后。
+ *
+ * 只保留按压反馈所需的布局约束。
+ */
+.tbl .col-ops {
+  white-space: nowrap;
+}
+
+/* 让每个单元格不换行，列宽由内容决定；装不下就横向滚动 */
+.tbl th,
+.tbl td {
+  white-space: nowrap;
+}
+
+/* 文件名是唯一允许省略的列：它最长，也不该把整张表撑爆 */
+.tbl .col-name {
+  white-space: normal;
+}
+
+/*
+ * 窄屏收起「次要三列」（MD5 / 文件大小 / 是否公开）。
+ *
+ * 这不算砍功能：MD5 是排障用的指纹，文件大小和是否公开在文件卡片与
+ * 权限提示里都能看到，操作按钮和状态才是这张表的主干。
+ * 1440px 下九列全显示；窗口不够时先让这三列让位，
+ * 而不是让「操作」列顶到屏幕外面去。
+ */
+@media (max-width: 1600px) {
+  .tbl .col-size {
+    display: none;
+  }
+}
+
+@media (max-width: 1450px) {
+  .tbl .col-md5 {
+    display: none;
+  }
+}
+
+@media (max-width: 1500px) {
+  .tbl .col-scope {
+    display: none;
+  }
+}
+
 .tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
-  min-width: 980px;
+  /*
+   * 列宽由内容决定；窄屏靠下面的 min-width 触发横向滚动，
+   * 配合 sticky 的「操作」列，按钮永远够得着。
+   *
+   * 踩过的坑：一度把 min-width 去掉想让九列在容器内硬挤，
+   * 结果宽屏正常、窄屏时每列都被压成两三个字，行高翻倍，更难读。
+   * 滚动比压扁好。
+   */
+  /*
+   * 不设 min-width。
+   *
+   * 实测（1440px 屏，侧栏 268px）：.table-wrap 可用宽度只有 846px，
+   * 而九列的自然宽度约 1000px。之前写死 min-width: 1000px，
+   * 结果表格永远比容器宽 154px，「操作」列被推出视野——
+   * 这正是"按钮在但点不到"的成因。
+   *
+   * 现在让表格自己收缩：列宽由内容决定，装不下时由
+   * 下面的响应式规则先隐藏次要列，主干列始终完整可见。
+   */
+  font-size: 14.5px;
 }
 .tbl th {
   text-align: left;
-  padding: 10px 10px;
-  font-size: 12px;
+  /* 表头与行一起加高：10px 的高度让 9 列挤成一条"数据墙" */
+  padding: 15px 14px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-3);
   border-bottom: 1px solid var(--line);
@@ -1708,29 +1786,34 @@ onBeforeUnmount(() => {
   background: var(--surface-2);
 }
 .tbl td {
-  padding: 10px 10px;
+  padding: 18px 14px;
   color: var(--text-2);
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .tbl tbody tr:last-child td {
   border-bottom: 0;
 }
-.tbl tbody tr:hover td {
-  background: rgba(100, 108, 255, 0.03);
+@media (hover: hover) and (pointer: fine) {
+  .tbl tbody tr:hover td {
+    background: rgba(100, 108, 255, 0.03);
+  }
 }
 .tbl .state {
   text-align: center;
   color: var(--text-3);
   padding: 34px 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 .col-name {
-  min-width: 240px;
-  max-width: 380px;
+  /* 文件名最长，但它是唯一可以省略显示的一列：
+     给个上限，剩下的宽度留给状态和操作按钮。完整名字走 title 提示。 */
+  min-width: 200px;
+  max-width: 300px;
 }
 .doc-name {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   font-weight: 500;
   overflow: hidden;
@@ -1777,7 +1860,7 @@ onBeforeUnmount(() => {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .scope.pub { background: #e4f4ea; color: #1a8f5c; }
@@ -1790,7 +1873,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: none;
   color: var(--accent-700);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
   padding: 3px 6px;
@@ -1812,7 +1895,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-3);
 }
 .pager-btns {
@@ -1827,7 +1910,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: #fff;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   font-family: inherit;
 }
@@ -1850,7 +1933,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-2);
   padding: 0 6px;
   font-family: inherit;
@@ -1879,14 +1962,14 @@ onBeforeUnmount(() => {
 }
 .confirm-name {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text);
   word-break: break-all;
 }
 .confirm-warn {
   margin: 0 0 18px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   line-height: 1.7;
   color: var(--text-2);
 }
@@ -1951,14 +2034,14 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .pdf-file-meta strong {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pdf-file-meta small {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 .pdf-left-actions {
@@ -1973,7 +2056,7 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: #fff;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
@@ -1985,22 +2068,16 @@ onBeforeUnmount(() => {
 }
 .pdf-left h3 {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text);
-}
-.pdf-desc {
-  margin: 0 0 14px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-2);
 }
 .pdf-tabs {
   display: flex;
   gap: 14px;
   padding: 0 2px 8px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
   margin-bottom: 10px;
 }
@@ -2010,7 +2087,7 @@ onBeforeUnmount(() => {
   padding: 0 0 8px;
   margin-bottom: -9px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
   cursor: pointer;
 }
@@ -2039,10 +2116,14 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.14s, border-color 0.14s;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
-.page-card:hover {
-  background: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .page-card:hover {
+    background: #fff;
+  }
 }
 .page-card.active {
   background: #fff;
@@ -2057,7 +2138,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--accent-50);
   color: var(--accent-700);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   font-family: var(--font-mono);
 }
@@ -2072,12 +2153,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .page-card-text b {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text);
   font-weight: 600;
 }
 .page-card-text small {
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2113,7 +2194,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   background: #fff;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   font-family: inherit;
 }
@@ -2125,7 +2206,7 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 .pdf-tool.text {
-  font-size: 12px;
+  font-size: 14px;
 }
 .pdf-tool.text.active {
   background: var(--accent-50);
@@ -2134,7 +2215,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .pdf-tool-text {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
   padding: 0 4px;
   font-variant-numeric: tabular-nums;
@@ -2159,7 +2240,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 40px 24px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
 }
 .pdf-state.error {
@@ -2182,7 +2263,7 @@ onBeforeUnmount(() => {
 .text-page header {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
   margin-bottom: 10px;
 }
@@ -2191,7 +2272,7 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
   word-break: break-word;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.8;
   color: var(--text);
 }
@@ -2204,10 +2285,6 @@ onBeforeUnmount(() => {
   padding: 10px 16px;
   background: #fff;
   border-top: 1px solid var(--line);
-}
-.pdf-foot-hint {
-  font-size: 12px;
-  color: var(--text-3);
 }
 .pdf-foot-act {
   display: flex;

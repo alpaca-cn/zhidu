@@ -173,8 +173,6 @@ function fill(name: string): void {
         <router-link to="/" class="brand">
           <span class="brand-seal" aria-hidden="true">渡</span>
           <span class="brand-name">知渡</span>
-          <span class="brand-divider" aria-hidden="true"></span>
-          <span class="brand-sub">教学支持系统</span>
         </router-link>
         <router-link to="/" class="top-link">返回首页</router-link>
       </header>
@@ -183,12 +181,7 @@ function fill(name: string): void {
       <section class="auth-card">
         <!-- 左：淡紫品牌面 -->
         <section class="pitch">
-          <p class="pitch-kicker"><span class="kicker-dot" aria-hidden="true"></span>与你的课件，重新连接</p>
           <h1 class="pitch-title">你的课件，<br />随问随答。</h1>
-          <p class="pitch-lead">
-            从散落的 PPT、PDF 与习题，到有据可查的答案。<br />
-            让知渡帮你读懂、找到、用好每一份课件。
-          </p>
 
           <!-- 插图：三张文档卡 + 答案卡 -->
           <div class="illus" aria-hidden="true">
@@ -232,16 +225,12 @@ function fill(name: string): void {
               </div>
             </div>
           </div>
-
-          <p class="pitch-foot">检索溯源 · 智能问答 · 复习规划</p>
         </section>
 
         <!-- 右：表单 -->
         <section class="panel" :class="{ register: tab === 'register' }">
           <header class="panel-head">
-            <p class="panel-eyebrow">欢迎使用知渡</p>
             <h2 class="panel-title">{{ tab === 'login' ? '登录知渡' : '注册账号' }}</h2>
-            <p class="panel-sub">{{ tab === 'login' ? '欢迎回来，继续你的知识探索' : '第一次来？创建你的知渡账号' }}</p>
           </header>
 
           <form class="form" @submit.prevent="submit">
@@ -413,8 +402,6 @@ function fill(name: string): void {
             </button>
           </form>
 
-          <p class="legal">登录即代表你已了解 · 知渡只使用你上传的课程资料作答</p>
-
           <footer v-if="tab === 'login'" class="demo-hint">
             <span class="demo-label">演示账号</span>
             <button type="button" class="fill" @click="fill('teacher01')">teacher01 · 张老师</button>
@@ -422,8 +409,6 @@ function fill(name: string): void {
           </footer>
         </section>
       </section>
-
-      <footer class="auth-foot">知渡 · 让每一份课件都触手可及</footer>
     </div>
   </main>
 </template>
@@ -487,22 +472,10 @@ function fill(name: string): void {
   color: #2e2a45;
 }
 
-.brand-divider {
-  width: 1px;
-  height: 14px;
-  background: #d5d7e3;
-}
-
-.brand-sub {
-  font-size: 13px;
-  letter-spacing: 0.05em;
-  color: #6f6c8c;
-}
-
 .top-link {
   padding: 6px 10px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: #6f6c8c;
   text-decoration: none;
   transition: color 0.15s, background 0.15s;
@@ -551,24 +524,6 @@ function fill(name: string): void {
   z-index: 1;
 }
 
-.pitch-kicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 16px;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  color: #646cff;
-}
-
-.kicker-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #646cff;
-}
-
 .pitch-title {
   margin: 0 0 18px;
   font-size: clamp(30px, 3.2vw, 38px);
@@ -576,13 +531,6 @@ function fill(name: string): void {
   line-height: 1.36;
   letter-spacing: -0.01em;
   color: #2e2a45;
-}
-
-.pitch-lead {
-  margin: 0 0 30px;
-  font-size: 13.5px;
-  line-height: 1.95;
-  color: #5d5a7c;
 }
 
 /* ---------- 插图 ---------- */
@@ -646,7 +594,7 @@ function fill(name: string): void {
 }
 
 .doc-label {
-  font-size: 11px;
+  font-size: 12.5px;
   color: #5d5a7c;
   white-space: nowrap;
 }
@@ -697,7 +645,7 @@ function fill(name: string): void {
   padding: 7px 9px;
   background: #f5f4fb;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12.5px;
   color: #5d5a7c;
 }
 
@@ -728,14 +676,6 @@ function fill(name: string): void {
   color: #22a06b;
 }
 
-.pitch-foot {
-  margin: auto 0 0;
-  padding-top: 24px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: #8b88a8;
-}
-
 /* ============ 右：表单 ============ */
 .panel {
   display: flex;
@@ -749,25 +689,12 @@ function fill(name: string): void {
   margin-bottom: 24px;
 }
 
-.panel-eyebrow {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: #8b88a8;
-  letter-spacing: 0.02em;
-}
-
 .panel-title {
   margin: 0 0 8px;
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: #2e2a45;
-}
-
-.panel-sub {
-  margin: 0;
-  font-size: 13.5px;
-  color: #6f6c8c;
 }
 
 .form {
@@ -859,16 +786,20 @@ function fill(name: string): void {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-.captcha-btn:hover:not(:disabled) {
-  border-color: #646cff;
-  box-shadow: 0 4px 12px rgba(100, 108, 255, 0.16);
+@media (hover: hover) and (pointer: fine) {
+  .captcha-btn:hover:not(:disabled) {
+    border-color: #646cff;
+    box-shadow: 0 4px 12px rgba(100, 108, 255, 0.16);
+  }
 }
 
 .captcha-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
 }
 
 .captcha-btn:disabled {
@@ -884,13 +815,13 @@ function fill(name: string): void {
 }
 
 .captcha-placeholder {
-  font-size: 12px;
+  font-size: 14px;
   color: #9a97b5;
 }
 
 .captcha-hint {
   margin: 6px 0 0;
-  font-size: 11.5px;
+  font-size: 14px;
   line-height: 1.5;
   color: #9a97b5;
 }
@@ -918,7 +849,7 @@ function fill(name: string): void {
   align-items: center;
   gap: 8px;
   margin: 2px 0 2px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: #6f6c8c;
   cursor: pointer;
   user-select: none;
@@ -975,13 +906,13 @@ function fill(name: string): void {
 }
 
 .role strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: #2e2a45;
 }
 
 .role small {
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: #8b88a8;
 }
@@ -991,7 +922,7 @@ function fill(name: string): void {
   margin: 0;
   padding: 10px 12px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -1020,16 +951,24 @@ function fill(name: string): void {
   font-family: inherit;
   cursor: pointer;
   box-shadow: 0 8px 20px rgba(100, 108, 255, 0.28);
-  transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-.submit:hover:not(:disabled) {
-  background: #5560f5;
-  box-shadow: 0 10px 24px rgba(100, 108, 255, 0.34);
+@media (hover: hover) and (pointer: fine) {
+  .submit:hover:not(:disabled) {
+    background: #5560f5;
+    box-shadow: 0 10px 24px rgba(100, 108, 255, 0.34);
+  }
 }
 
+/* 按下用 scale 而不是 translateY：
+   translateY 会让按钮"陷进"下方元素的视觉层级里，
+   scale 是原地收一下，更像真实的按键。 */
 .submit:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(var(--press-scale));
+  box-shadow: 0 4px 12px rgba(100, 108, 255, 0.24);
 }
 
 .submit:disabled {
@@ -1047,30 +986,31 @@ function fill(name: string): void {
   border-radius: 10px;
   background: #fff;
   color: #4d4a65;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 550;
   font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s, background 0.15s;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
-.alt-btn:hover:not(:disabled) {
-  border-color: #c9c6e4;
-  color: #646cff;
-  background: #fafaff;
+@media (hover: hover) and (pointer: fine) {
+  .alt-btn:hover:not(:disabled) {
+    border-color: #c9c6e4;
+    color: #646cff;
+    background: #fafaff;
+  }
+}
+
+.alt-btn:active:not(:disabled) {
+  transform: scale(var(--press-scale));
 }
 
 .alt-btn:disabled {
   opacity: 0.55;
   cursor: default;
-}
-
-.legal {
-  margin: 16px 0 0;
-  font-size: 11.5px;
-  line-height: 1.7;
-  text-align: center;
-  color: #9a97b5;
 }
 
 /* ---------- 演示账号 ---------- */
@@ -1085,7 +1025,7 @@ function fill(name: string): void {
 }
 
 .demo-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #8b88a8;
 }
 
@@ -1095,7 +1035,7 @@ function fill(name: string): void {
   border-radius: 999px;
   background: #f5f4fb;
   color: #5d5a7c;
-  font-size: 12px;
+  font-size: 14px;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
@@ -1104,14 +1044,6 @@ function fill(name: string): void {
 .fill:hover {
   background: #efedf9;
   color: #646cff;
-}
-
-.auth-foot {
-  margin-top: 22px;
-  text-align: center;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  color: #a5a2bd;
 }
 
 .sr-only {
@@ -1169,13 +1101,7 @@ function fill(name: string): void {
     margin-bottom: 10px;
   }
 
-  .pitch-lead {
-    margin-bottom: 0;
-    font-size: 13px;
-  }
-
-  .illus,
-  .pitch-foot {
+  .illus {
     display: none;
   }
 
@@ -1187,20 +1113,11 @@ function fill(name: string): void {
   .panel-title {
     font-size: 23px;
   }
-
-  .auth-foot {
-    margin-top: 16px;
-  }
 }
 
 @media (max-width: 420px) {
   .role-options {
     grid-template-columns: 1fr;
-  }
-
-  .brand-sub,
-  .brand-divider {
-    display: none;
   }
 }
 </style>

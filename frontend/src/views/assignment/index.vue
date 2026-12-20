@@ -299,14 +299,6 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
       <header class="head">
         <div>
           <h1>作业</h1>
-          <p class="sub">
-            <template v-if="isTeacher">
-              发布作业、看待批改数量、给学生打分。AI 只会给建议分，最终分必须由你确认。
-            </template>
-            <template v-else>
-              查看作业与截止时间、提交答案。成绩以老师确认为准。
-            </template>
-          </p>
         </div>
         <div class="head-actions">
           <label v-if="courses.length > 1" class="select-wrap">
@@ -558,7 +550,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .sub {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-3);
   max-width: 62ch;
   line-height: 1.7;
@@ -581,7 +573,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   font-family: inherit;
 }
 
@@ -592,14 +584,25 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 }
 
 .btn {
-  padding: 7px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: #fff;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-base);
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
+  box-shadow: var(--shadow-1);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
@@ -623,7 +626,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .btn.small {
   padding: 5px 11px;
-  font-size: 12.5px;
+  font-size: 14.5px;
 }
 
 .btn.ghost {
@@ -671,7 +674,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .field-label {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
   margin-bottom: 6px;
 }
@@ -692,7 +695,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   border-radius: 10px;
   background: #fdf6e8;
   color: #8a5a00;
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 16px;
 }
 
@@ -711,7 +714,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-3);
   cursor: pointer;
 }
@@ -748,7 +751,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .card-meta {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -783,7 +786,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .card-content {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
   line-height: 1.75;
   white-space: pre-wrap;
@@ -807,13 +810,13 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 }
 
 .score-unit {
-  font-size: 12px;
+  font-size: 14px;
   color: #2e7d4f;
 }
 
 .score-note {
   margin-left: 8px;
-  font-size: 11.5px;
+  font-size: 14px;
   color: #2e7d4f;
   opacity: 0.8;
 }
@@ -902,7 +905,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   gap: 12px;
   padding: 11px 18px;
   border-top: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -924,12 +927,12 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 }
 
 .sub-name {
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text);
 }
 
 .sub-time {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
@@ -939,7 +942,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   border-radius: 8px;
   background: var(--surface-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.75;
   color: var(--text);
   white-space: pre-wrap;
@@ -953,7 +956,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   border: 1px dashed #d9b26a;
   border-radius: 8px;
   background: #fffbf0;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: #8a5a00;
 }
 
@@ -969,7 +972,7 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 
 .ai-comment {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   opacity: 0.9;
 }
@@ -992,31 +995,32 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
 }
 
 .grade-unit {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-3);
 }
 
 .graded-tag {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 14px;
   color: #2e7d4f;
 }
 
 /* ---------- 状态 ---------- */
 .empty {
-  padding: 26px 20px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  padding: 34px 22px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(246, 244, 253, 0.6));
   text-align: center;
-  font-size: 13px;
-  color: var(--text-3);
+  font-size: 14.5px;
+  color: var(--text-2);
   line-height: 1.8;
 }
 
 .msg {
   padding: 9px 13px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 14px;
 }
 

@@ -109,10 +109,6 @@ onMounted(load)
       <header class="head">
         <div>
           <h1>错题本与掌握度</h1>
-          <p class="sub">
-            反复错的知识点会排在最前；掌握度回到「基本掌握」后自动移出待攻克列表，
-            明天的回顾日不再重复练。
-          </p>
         </div>
         <button class="refresh" :disabled="state === 'loading'" @click="load">
           {{ state === 'loading' ? '加载中…' : '刷新' }}
@@ -233,7 +229,7 @@ h1 {
 }
 
 .sub {
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-2);
   margin: 0;
@@ -243,7 +239,7 @@ h1 {
 .refresh {
   flex-shrink: 0;
   padding: 7px 14px;
-  font-size: 13px;
+  font-size: 14px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--surface);
@@ -269,17 +265,18 @@ h1 {
   border-radius: 8px;
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 13.5px;
+  font-size: 14.5px;
   margin: 0 0 18px;
 }
 
 .empty {
   padding: 36px 20px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  /* 虚线 + 淡渐变底：读起来像"待填的槽位"，不是一张空白卡片 */
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(246, 244, 253, 0.6));
   text-align: center;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.7;
   color: var(--text-2);
 }
@@ -336,7 +333,7 @@ h1 {
 }
 
 .label {
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -433,7 +430,7 @@ h1 {
 .meter-label {
   display: inline-block;
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -450,7 +447,7 @@ h1 {
   border-radius: 7px;
   background: var(--surface);
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-family: inherit;
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;

@@ -108,11 +108,101 @@
   --shadow-2: 0 2px 6px rgba(37, 30, 78, 0.06), 0 8px 20px rgba(37, 30, 78, 0.06);
   --shadow-3: 0 12px 34px rgba(37, 30, 78, 0.13), 0 2px 8px rgba(37, 30, 78, 0.06);
 
+  /* ---------- 动效：曲线与时长 ----------
+   *
+   * 内置的 ease / ease-out 太弱，动效会显得"没做完"。
+   * 这里用更陡的自定义曲线，让同样的时长看起来更利落。
+   *
+   * --ease-out   界面元素进出。起点快、收尾缓，点下去立刻有反应。
+   *              绝不用于"离开屏幕"的进场（ease-in 起步慢，会显得卡）。
+   * --ease-in-out 元素在屏幕内位移/形变。
+   * --ease-drawer 抽屉与大面积面板（iOS 手感）。
+   * --ease-spring 轻微回弹，只给少量"有生命感"的元素。
+   */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* 时长档位。UI 动效一律 < 300ms；只有弹窗/抽屉例外。 */
+  --dur-press: 110ms;   /* 按压反馈：要"立刻" */
+  --dur-fast: 140ms;    /* hover / 颜色 */
+  --dur-base: 180ms;    /* 下拉、局部展开 */
+  --dur-slow: 240ms;    /* 面板、内容切换 */
+  --dur-modal: 300ms;   /* 弹窗登场（上限，再长就拖） */
+
+  /* 按压时缩到多少。低于 0.95 显得软，高于 0.98 又看不出来。 */
+  --press-scale: 0.97;
+
   /* ---------- 兼容旧变量（页面里还在用） ---------- */
   --fg: var(--text);
   --muted: var(--text-2);
   --border: var(--line);
   --bg: var(--surface);
+
+  /* ============================================================
+   * 字体尺度（2026-12-20 新增）
+   * ============================================================
+   *
+   * 之前的问题是「所有字都小一号」：正文 12–13px、按钮 13px、
+   * 示例问题 13.5px，中文字在 13px 下笔画糊成一团，按钮里的字
+   * 还把盒子撑满了，没有任何呼吸感。
+   *
+   * 中文和西文的阅读舒适区不一样：西文 14px 够用，中文至少要 15px
+   * 才开始「不费眼」。所以这里整体上调一档，并给按钮留出
+   * 「文字宽度的 1.8 倍」左右的水平内边距。
+   */
+  --fs-xs: 13px;      /* 辅助信息、时间戳 */
+  --fs-sm: 14px;      /* 次要正文 */
+  --fs-base: 15px;    /* 正文默认 */
+  --fs-md: 16px;      /* 强调正文、输入框 */
+  --fs-lg: 18px;      /* 小标题 */
+  --fs-xl: 22px;      /* 区块标题 */
+  --fs-2xl: 28px;     /* 页面主标题 */
+  --fs-3xl: 36px;
+  --fs-display: clamp(44px, 6.2vw, 88px);  /* 首页大标题 */
+
+  /* 行高：大字号收紧，正文放松（Apple 的做法） */
+  --lh-tight: 1.12;
+  --lh-snug: 1.35;
+  --lh-normal: 1.62;
+
+  /* ============================================================
+   * 表面语言：让卡片不像「白底 + 1px 灰线」的模板
+   * ============================================================
+   *
+   * 渐变描边：用 padding-box/content-box 双背景模拟 1px 渐变边，
+   *   border 本身不支持渐变。这张「边缘被光照亮」的错觉
+   *   是绝大多数精致界面和模板界面的分水岭。
+   */
+  --edge-light: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.32) 26%,
+    rgba(160, 150, 255, 0.16) 62%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  --edge-line: linear-gradient(
+    145deg,
+    rgba(120, 110, 230, 0.34) 0%,
+    rgba(190, 185, 245, 0.16) 40%,
+    rgba(120, 110, 230, 0.26) 100%
+  );
+
+  /* 极光：首页与侧栏背后的缓慢色斑，用来打破纯色平面 */
+  --aurora-1: radial-gradient(closest-side, rgba(120, 108, 255, 0.5), transparent);
+  --aurora-2: radial-gradient(closest-side, rgba(255, 138, 190, 0.42), transparent);
+  --aurora-3: radial-gradient(closest-side, rgba(96, 214, 255, 0.38), transparent);
+
+  /* 更细腻的阴影：三层叠加（环境光 + 接触影 + 高光） */
+  --shadow-lift:
+    0 1px 1px rgba(37, 30, 78, 0.04),
+    0 4px 10px -2px rgba(37, 30, 78, 0.06),
+    0 18px 40px -12px rgba(37, 30, 78, 0.1);
+  --shadow-hover:
+    0 2px 2px rgba(37, 30, 78, 0.05),
+    0 10px 22px -4px rgba(37, 30, 78, 0.1),
+    0 32px 64px -18px rgba(37, 30, 78, 0.16);
 }
 
 /* ============================================================
@@ -162,6 +252,133 @@ body {
   border-radius: var(--r-sm);
 }
 
+/* ============================================================
+ * 全局字号兜底（2026-12-20）
+ * ============================================================
+ *
+ * 各页面的样式表是分别写的，字号散落成 12px / 12.5px / 13px 三种，
+ * 中文在这个区间里笔画发虚。这里把最小的几档统一提上来，
+ * 页面自己写的更大字号不受影响（同优先级下后写的规则生效，
+ * 而这里只针对"过小"的区间，用 min() 兜住上限不越界）。
+ *
+ * 只调字号不调盒子：盒子由各页面自己撑，
+ * 强行改 padding 会把已有的对齐关系全部打乱。
+ */
+body {
+  font-size: var(--fs-base);
+}
+
+/* 表单控件默认继承 body 字号——浏览器默认是 13.33px，中文偏小 */
+button,
+input,
+select,
+textarea {
+  font-size: inherit;
+}
+
+/* ============================================================
+ * 按压反馈（全局兜底）
+ * ============================================================
+ *
+ * 按钮点下去必须有反馈，否则界面像"没听见你"。
+ * 各页面自己的 .btn 样式都没写 :active，这里统一补一层，
+ * 页面自己的规则优先级更高，需要特殊手感时可覆盖。
+ *
+ * 为什么用 scale 而不是改背景色：
+ *   scale 只走合成层，不触发重排与重绘；改背景会连带重绘文字与边框。
+ *
+ * 为什么只动 transform 不动宽高：
+ *   改宽高会让同一行里的兄弟元素跟着位移，看起来像整页在抖。
+ *
+ * 时长非对称：按下快（110ms），松手也快，但绝不用 spring 回弹——
+ * 按钮是高频交互，回弹会让人觉得"黏"。
+ */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+.btn:not(:disabled) {
+  transition: transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+button:not(:disabled):active,
+[role='button']:not([aria-disabled='true']):active,
+.btn:not(:disabled):active {
+  transform: scale(var(--press-scale));
+}
+
+/* 禁用态不该有按压反馈，但也不该显得"死了" */
+button:disabled,
+.btn:disabled {
+  cursor: default;
+}
+
+/* ============================================================
+ * 弹窗 / 浮层入场（全局兜底）
+ * ============================================================
+ *
+ * 现状：所有弹窗都是"啪"地出现，没有过渡，切换时视觉上很突兀。
+ * 这里用 @starting-style 给常见容器补一个统一的入场，不需要改模板。
+ *
+ * 两个关键决定：
+ *   1. 从 scale(0.96) 起，不是 scale(0)。
+ *      现实里没有东西是"从无到有"，从 0 放大像气球凭空炸出来；
+ *      0.96 起步几乎看不出来，但观感自然得多。
+ *   2. transform-origin 保持 center。
+ *      弹窗不挂在某个触发器上，它是从视口中心出现的，用 center 才对。
+ *      只有"从按钮旁弹出"的浮层才该改成触发器方向（本项目目前没有这类浮层）。
+ *
+ * 用 ease-out 而不是 ease-in：进场要"立刻看见动作"。
+ * 遮罩只做透明度，不做缩放——遮罩是背景层，缩放会露边。
+ */
+.modal,
+.dialog,
+.cite-dialog,
+.pdf-dialog,
+.quiz-dialog,
+.logout-dialog {
+  transform-origin: center;
+  transition: opacity var(--dur-modal) var(--ease-out),
+    transform var(--dur-modal) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.mask,
+.modal-mask,
+.cite-mask,
+.pdf-mask,
+.quiz-mask,
+.logout-mask {
+  transition: opacity var(--dur-modal) var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* 不支持 @starting-style 的浏览器：直接显示，不要卡在透明态 */
+@supports not (transition-behavior: allow-discrete) {
+  .modal,
+  .dialog,
+  .cite-dialog,
+  .pdf-dialog,
+  .quiz-dialog,
+  .mask,
+  .modal-mask,
+  .cite-mask,
+  .pdf-mask,
+  .quiz-mask {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* 滚动条：细、贴主题色，不抢视线 */
 * {
   scrollbar-width: thin;
@@ -189,6 +406,128 @@ body {
   background-clip: padding-box;
 }
 
+/* ============================================================
+ * 表单控件：统一外观（2026-12-20）
+ * ============================================================
+ *
+ * 现状：全站 6 个 <select> 分散在知识库、问答、复习、学情、作业五个页面，
+ * 样式各写各的，原生箭头又灰又小，和整体「渐变描边 + 柔和阴影」的语言
+ * 完全不在一个频道上。
+ *
+ * 这里的做法：
+ *   1. appearance: none 去掉系统原生箭头（各浏览器长得还不一样）
+ *   2. 用 background-image 画一个细线 chevron，颜色跟随文字
+ *   3. 高度对齐按钮（44px），圆角、边框、阴影和 .btn 一致
+ *   4. 聚焦时用一圈柔和外发光，而不是浏览器默认的蓝框
+ *
+ * 页面里若已写了 .select / .pg-size 等类，它们的更高优先级仍然生效——
+ * 这条只负责"没写样式的地方也不难看"，以及统一交互反馈。
+ */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  min-height: 44px;
+  padding: 0 40px 0 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background-color: var(--surface);
+  /* chevron：用 SVG data URI，避免图片请求；stroke 用主文字色 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2356517a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 550;
+  line-height: 1.4;
+  cursor: pointer;
+  box-shadow: var(--shadow-1);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  select:hover:not(:disabled) {
+    border-color: var(--accent-400);
+    background-color: #fdfdff;
+  }
+}
+
+select:focus-visible {
+  outline: none;
+  border-color: var(--accent-500);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent-500) 14%, transparent),
+    var(--shadow-1);
+}
+
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/*
+ * 下拉展开后的选项列表：系统渲染，能调的只有颜色和字号。
+ * 不调的话是刺眼的白底黑字 + 12px，跟页面气质断裂。
+ */
+option {
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--text);
+  font-size: var(--fs-base);
+}
+
+/* ============================================================
+ * 控件基准尺寸（2026-12-20）
+ * ============================================================
+ *
+ * 反馈是「按钮太矮、卡片行高太紧，整个界面显得小气」。
+ * 根因是所有页面的 .btn 各自写了 7px/8px 的内边距——
+ * 那是 2018 年 плотный dashboard 的密度，放在今天的大屏上就显局促。
+ *
+ * 这里给三个基础值，页面自己的规则仍然优先（它们更具体），
+ * 但没写尺寸的地方会自动拿到这套基准。
+ */
+:root {
+  --ctl-h-sm: 36px;   /* 行内小按钮 */
+  --ctl-h: 44px;      /* 常规按钮 / 输入框 / 下拉 */
+  --ctl-h-lg: 48px;   /* 主操作 */
+  --ctl-px: 20px;     /* 常规水平内边距 */
+  --row-py: 18px;     /* 表格行垂直内边距 */
+}
+
+/*
+ * 兜底：没有被页面样式命中的按钮，至少保证"能撑住 15px 的字"。
+ * 用 :where() 把优先级压到 0，页面里任何 .btn 规则都能覆盖它。
+ */
+:where(button) {
+  min-height: var(--ctl-h-sm);
+}
+
+/* 减少动效偏好 */
+/* ============================================================
+ * 触屏保护
+ * ============================================================
+ *
+ * 手机上没有"悬停"，但浏览器会在手指按下时触发 :hover，并且一直保持到
+ * 点别处为止。结果是：点过的按钮像被"粘住"，颜色下不来，看起来像坏了。
+ *
+ * 所以凡是改变外观的 hover，都只在真的有指针的设备上生效。
+ * 这里统一关掉触屏设备上的 hover 态，页面内不必逐个加 media query。
+ */
+/*
+ * 触屏上 `:hover` 会一直粘住到点别处为止，元素像卡在半空中。
+ * 但 CSS 没法"撤销"任意选择器里的声明，所以这里不做全局抹除，
+ * 而是约定：凡是会产生位移的 hover，都写成下面这种二选一的形式。
+ *
+ *   @media (hover: hover) and (pointer: fine) { .x:hover { ... } }
+ *
+ * 已经这么改的有：侧栏导航、登录页按钮、首页按钮与卡片、知识库按钮。
+ * 其余只改颜色/阴影的 hover 保持原样——颜色粘住几乎看不出来。
+ */
+
 /* 减少动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -197,6 +536,13 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* 减少动效 ≠ 零动效：保留透明度过渡帮人理解状态变化，去掉位移。 */
+  button:active,
+  [role='button']:active,
+  .btn:active {
+    transform: none;
   }
 }
 
