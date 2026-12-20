@@ -535,8 +535,12 @@ function fill(name: string): void {
 
 /* ---------- 插图 ---------- */
 .illus {
-  margin-top: 6px;
+  /* 标题固定在面板上方，插图在剩余空间里垂直居中（略偏下），
+     不再紧贴标题、把面板下半部留成一大块空白 */
+  margin-top: auto;
+  margin-bottom: auto;
   max-width: 330px;
+  padding-top: 18px;
 }
 
 .doc-row {
@@ -555,18 +559,66 @@ function fill(name: string): void {
   background: #fff;
   border-radius: 13px;
   box-shadow: 0 8px 22px rgba(52, 48, 78, 0.1);
+  /* 基础姿态用变量描述：悬停时只改变量，过渡就能从当前姿态平滑起飞 */
+  --tx: 0px;
+  --ty: 0px;
+  --rot: 0deg;
+  --scale: 1;
+  transform: translate3d(var(--tx), var(--ty), 0) rotate(var(--rot)) scale(var(--scale));
+  transition: transform 340ms cubic-bezier(0.22, 0.9, 0.3, 1),
+    box-shadow 340ms cubic-bezier(0.22, 0.9, 0.3, 1);
+  will-change: transform;
 }
 
 .c-pptx {
-  transform: rotate(-3deg) translateY(3px);
+  --rot: -3deg;
+  --ty: 3px;
 }
 
 .c-pdf {
-  transform: translateY(-2px);
+  --rot: 0deg;
+  --ty: -2px;
 }
 
 .c-docx {
-  transform: rotate(3deg) translateY(3px);
+  --rot: 3deg;
+  --ty: 3px;
+}
+
+/*
+ * 方块组的悬停编排（只在有指针的设备上）：
+ *   - 光标下的方块微微上浮、摆正并轻轻放大；
+ *   - 它左边的方块往左让一点，右边的往右让一点——像被轻轻挤开；
+ *   - 其余方块略微降低不透明度，把注意力让给被悬停的那一张。
+ */
+@media (hover: hover) and (pointer: fine) {
+  .doc-chip:hover {
+    --ty: -12px;
+    --rot: 0deg;
+    --scale: 1.05;
+    z-index: 2;
+    box-shadow: 0 16px 34px rgba(52, 48, 78, 0.2);
+  }
+
+  .doc-row:has(.doc-chip:hover) .doc-chip:not(:hover) {
+    opacity: 0.82;
+    --scale: 0.97;
+  }
+
+  /* 让位方向：悬停中间那块时，左右各让 7px；悬停两侧时，其余两块一起让 */
+  .c-pptx:hover ~ .doc-chip {
+    --tx: 7px;
+  }
+
+  .c-pdf:hover ~ .c-docx {
+    --tx: 7px;
+  }
+
+  .doc-row:has(.c-pdf:hover) .c-pptx,
+  .doc-row:has(.c-docx:hover) .c-pptx,
+  .doc-row:has(.c-docx:hover) .c-pdf {
+    --tx: -7px;
+  }
 }
 
 .doc-badge {

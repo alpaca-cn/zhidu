@@ -717,17 +717,12 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 
-.course-pick select {
-  padding: 7px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 550;
-  font-family: inherit;
-  cursor: pointer;
-}
+  /* 课程选择直接用 main.css 的统一 select 样式（自带 chevron 箭头）。
+     原来这里用 background 简写 + 自定义 padding 覆盖了全局的
+     background-image 箭头和右侧留白，select 看起来像一个普通按钮、没有下拉感。 */
+  .course-pick {
+    flex: 0 0 auto;
+  }
 
 /* ---------- 对话区 ---------- */
 .thread {

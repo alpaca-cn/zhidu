@@ -563,19 +563,24 @@ function statusTone(a: AssignmentItem): 'ok' | 'warn' | 'bad' | 'idle' {
   flex: 0 0 auto;
 }
 
-.select,
-.field input,
-.field textarea,
-.submit-box textarea,
-.grade-input input {
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-}
+  .field input,
+  .field textarea,
+  .submit-box textarea,
+  .grade-input input {
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+  }
+
+  /* .select 不再参与上面的分组规则：那组用 background 简写会清掉
+     main.css 统一 select 的 chevron 箭头。这里只补一个最小宽度。 */
+  .select {
+    min-width: 124px;
+  }
 
 .field textarea,
 .submit-box textarea {

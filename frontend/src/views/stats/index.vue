@@ -310,15 +310,10 @@ function wrongHint(w: WeakPoint): string {
   flex: 0 0 auto;
 }
 
-.select {
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14px;
-  font-family: inherit;
-}
+  /* 沿用 main.css 的统一 select 样式（chevron 箭头 + 44px 高度）。 */
+  .select {
+    min-width: 132px;
+  }
 
 .btn {
   min-height: var(--ctl-h);

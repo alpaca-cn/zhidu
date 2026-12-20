@@ -20,9 +20,7 @@
  *   - 全部只动 transform / opacity，走合成层，滚动时不掉帧。
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { getHealth } from '@/api/health'
 
-const ready = ref(false)
 const revealed = ref<Set<number>>(new Set())
 let observer: IntersectionObserver | null = null
 
@@ -53,14 +51,7 @@ function markIn(index: number): void {
   revealed.value = next
 }
 
-onMounted(async () => {
-  try {
-    const res = await getHealth()
-    ready.value = res.ok
-  } catch {
-    ready.value = false
-  }
-
+onMounted(() => {
   // 滚动揭示：滚到视口 85% 处才触发，元素不会在屏幕外先把动画演完
   observer = new IntersectionObserver(
     (entries) => {
@@ -93,6 +84,116 @@ onBeforeUnmount(() => {
         <span class="orb orb-c" />
       </div>
       <div class="grain" aria-hidden="true" />
+      <!-- 背景插图：透明底的线描风插画（自绘 SVG，无外部资源、无版权问题） -->
+      <div class="hero-art" aria-hidden="true">
+        <svg class="art-main" viewBox="0 0 620 620" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="art-lav" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8b8cff" />
+              <stop offset="1" stop-color="#646cff" />
+            </linearGradient>
+            <linearGradient id="art-cyan" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7ddcff" />
+              <stop offset="1" stop-color="#56c8f0" />
+            </linearGradient>
+            <linearGradient id="art-rose" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffa8cf" />
+              <stop offset="1" stop-color="#ff7fb6" />
+            </linearGradient>
+            <linearGradient id="art-paper" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff" />
+              <stop offset="1" stop-color="#f3f1ff" />
+            </linearGradient>
+          </defs>
+
+          <!-- 底部的柔和光晕 -->
+          <circle cx="330" cy="320" r="232" fill="#8b8cff" opacity="0.07" />
+          <circle cx="330" cy="320" r="176" fill="#7ddcff" opacity="0.07" />
+          <!-- 虚线轨道 -->
+          <circle cx="330" cy="320" r="252" stroke="#8b8cff" stroke-width="1.6" stroke-dasharray="3 11" opacity="0.45" />
+          <circle cx="330" cy="320" r="292" stroke="#c86bff" stroke-width="1.2" stroke-dasharray="2 16" opacity="0.28" />
+
+          <!-- 主文档卡片 -->
+          <g transform="rotate(-8 300 300)">
+            <rect x="196" y="168" width="224" height="282" rx="22" fill="url(#art-paper)" stroke="#d9d6ff" stroke-width="1.6" />
+            <rect x="222" y="198" width="50" height="34" rx="9" fill="url(#art-lav)" opacity="0.9" />
+            <text x="247" y="221" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff" font-family="system-ui, sans-serif">PDF</text>
+            <rect x="286" y="206" width="104" height="10" rx="5" fill="#c9c6f5" />
+            <rect x="286" y="224" width="72" height="8" rx="4" fill="#dedcf8" />
+
+            <rect x="222" y="262" width="172" height="9" rx="4.5" fill="#c9c6f5" />
+            <rect x="222" y="284" width="150" height="9" rx="4.5" fill="#dedcf8" />
+            <rect x="222" y="306" width="166" height="9" rx="4.5" fill="#dedcf8" />
+            <rect x="222" y="328" width="118" height="9" rx="4.5" fill="#e9e7fc" />
+
+            <!-- 高亮的一行（被引用的原文） -->
+            <rect x="214" y="348" width="186" height="26" rx="8" fill="#646cff" opacity="0.12" />
+            <rect x="222" y="357" width="162" height="8" rx="4" fill="url(#art-lav)" opacity="0.55" />
+
+            <rect x="222" y="392" width="140" height="9" rx="4.5" fill="#e9e7fc" />
+            <rect x="222" y="414" width="90" height="9" rx="4.5" fill="#e9e7fc" />
+          </g>
+
+          <!-- 放大镜 -->
+          <g transform="rotate(14 392 356)">
+            <circle cx="392" cy="356" r="56" fill="#ffffff" fill-opacity="0.55" stroke="url(#art-lav)" stroke-width="7" />
+            <circle cx="392" cy="356" r="44" fill="#646cff" opacity="0.06" />
+            <rect x="380" y="334" width="52" height="6" rx="3" fill="#a5abff" />
+            <rect x="380" y="348" width="44" height="6" rx="3" fill="#c3c7ff" />
+            <rect x="380" y="362" width="50" height="6" rx="3" fill="#c3c7ff" />
+            <rect x="380" y="376" width="30" height="6" rx="3" fill="#d9dbff" />
+            <line x1="432" y1="398" x2="476" y2="446" stroke="url(#art-lav)" stroke-width="13" stroke-linecap="round" />
+            <line x1="432" y1="398" x2="476" y2="446" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.5" />
+          </g>
+
+          <!-- 对话气泡：答案 -->
+          <g transform="rotate(-4 166 400)">
+            <rect x="62" y="334" width="196" height="104" rx="24" fill="url(#art-lav)" />
+            <path d="M92 436 Q94 460 72 470 Q108 464 120 438 Z" fill="url(#art-lav)" />
+            <rect x="88" y="358" width="132" height="10" rx="5" fill="#ffffff" opacity="0.92" />
+            <rect x="88" y="380" width="150" height="10" rx="5" fill="#ffffff" opacity="0.72" />
+            <rect x="88" y="402" width="96" height="10" rx="5" fill="#ffffff" opacity="0.55" />
+            <circle cx="224" cy="407" r="8" fill="#ffd66b" />
+            <path d="M220 407 l3 3 5 -6" stroke="#7a5c00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
+
+          <!-- 引用出处小标签 -->
+          <g transform="rotate(5 420 196)">
+            <rect x="330" y="162" width="182" height="48" rx="24" fill="#ffffff" fill-opacity="0.92" stroke="#d9d6ff" stroke-width="1.6" />
+            <circle cx="358" cy="186" r="13" fill="url(#art-cyan)" opacity="0.9" />
+            <text x="358" y="191" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff" font-family="system-ui, sans-serif">1</text>
+            <text x="380" y="192" font-size="15" font-weight="600" fill="#4a4680" font-family="system-ui, 'Microsoft YaHei', sans-serif">出处 · 第 93 页</text>
+          </g>
+
+          <!-- 右上角：毕业帽 -->
+          <g transform="rotate(10 470 128)" opacity="0.95">
+            <path d="M470 88 L552 118 L470 148 L388 118 Z" fill="url(#art-rose)" opacity="0.9" />
+            <path d="M418 132 v30 q52 26 104 0 v-30" stroke="#e46a9f" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.6" />
+            <line x1="552" y1="118" x2="552" y2="162" stroke="#e46a9f" stroke-width="4" stroke-linecap="round" opacity="0.75" />
+            <circle cx="552" cy="168" r="7" fill="#ffd66b" />
+          </g>
+
+          <!-- 左下角：学习进度气泡 -->
+          <g transform="rotate(-10 132 170)" opacity="0.95">
+            <rect x="88" y="150" width="86" height="62" rx="18" fill="#ffffff" fill-opacity="0.85" stroke="#d9d6ff" stroke-width="1.6" />
+            <rect x="102" y="168" width="58" height="8" rx="4" fill="#c9c6f5" />
+            <rect x="102" y="186" width="40" height="8" rx="4" fill="#7ddcff" opacity="0.9" />
+          </g>
+
+          <!-- 星光 -->
+          <g fill="#8b8cff">
+            <path d="M118 92 l4 12 12 4 -12 4 -4 12 -4 -12 -12 -4 12 -4 Z" opacity="0.65" />
+            <path d="M520 300 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 Z" opacity="0.5" fill="#ff8abe" />
+            <path d="M200 528 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 Z" opacity="0.45" fill="#56c8f0" />
+            <path d="M476 494 l2.5 7 7 2.5 -7 2.5 -2.5 7 -2.5 -7 -7 -2.5 7 -2.5 Z" opacity="0.6" fill="#ffb84d" />
+          </g>
+          <!-- 散点 -->
+          <circle cx="86" cy="268" r="5" fill="#a5abff" opacity="0.6" />
+          <circle cx="568" cy="238" r="4" fill="#7ddcff" opacity="0.7" />
+          <circle cx="300" cy="548" r="4" fill="#ffa8cf" opacity="0.7" />
+          <circle cx="556" cy="430" r="3" fill="#8b8cff" opacity="0.5" />
+        </svg>
+      </div>
 
       <header class="topbar">
         <div class="brand">
@@ -111,11 +212,6 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="hero-body">
-        <p class="eyebrow">
-          <span class="eyebrow-dot" aria-hidden="true" />
-          {{ ready ? '服务正常' : '教学支持系统' }}
-        </p>
-
         <h1 class="headline">
           <span class="line"><span class="line-inner">把课件放进来，</span></span>
           <span class="line"><span class="line-inner accent">让每一页知识</span></span>
@@ -264,6 +360,8 @@ onBeforeUnmount(() => {
 
 /* ---------- 顶栏 ---------- */
 .topbar {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -273,30 +371,66 @@ onBeforeUnmount(() => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 15px;
 }
 
 .seal {
-  width: 40px;
-  height: 40px;
+  width: 58px;
+  height: 58px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(140deg, #8b8cff, #646cff 70%);
+  border-radius: 17px;
+  background: linear-gradient(140deg, #9b9cff, #5d66ff 66%, #4c54e8);
   color: #fff;
   font-family: var(--font-serif);
-  font-size: 21px;
+  font-size: 32px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 16px rgba(100, 108, 255, 0.34);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
+    0 10px 26px -4px rgba(100, 108, 255, 0.45),
+    0 0 0 5px rgba(100, 108, 255, 0.1);
 }
 
 .brand-name {
   font-family: var(--font-serif);
-  font-size: 21px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   color: var(--ink-950);
+}
+
+/* ---------- 背景插图 ---------- */
+.hero-art {
+  position: absolute;
+  right: clamp(-20px, 1vw, 40px);
+  top: 50%;
+  width: clamp(360px, 34vw, 600px);
+  transform: translateY(-44%);
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.92;
+  /* 注意：不能用 fade-up 收尾到 transform:none——那会把 translateY(-44%)
+     覆盖掉，插图会从垂直居中落到首屏下半截被裁掉。用专属 keyframes 保留位移。 */
+  animation: art-in 1100ms var(--ease-out) 240ms both;
+}
+
+@keyframes art-in {
+  from { opacity: 0; transform: translateY(calc(-44% + 22px)); }
+  to { opacity: 0.92; transform: translateY(-44%); }
+}
+
+.art-main {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 26px 46px rgba(80, 70, 180, 0.16));
+}
+
+.hero-body,
+.scroll-hint {
+  position: relative;
+  z-index: 1;
 }
 
 .topnav {
@@ -365,32 +499,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   max-width: 1180px;
   padding: clamp(40px, 7vh, 90px) 0 clamp(30px, 5vh, 60px);
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  align-self: flex-start;
-  margin: 0 0 clamp(20px, 2.4vw, 32px);
-  padding: 7px 15px 7px 12px;
-  border: 1px solid rgba(120, 110, 230, 0.2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(12px);
-  font-size: var(--fs-xs);
-  font-weight: 550;
-  letter-spacing: 0.02em;
-  color: var(--accent-700);
-  animation: fade-up 700ms var(--ease-out) 60ms both;
-}
-
-.eyebrow-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34c759;
-  box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.16);
 }
 
 .headline {
@@ -729,6 +837,21 @@ onBeforeUnmount(() => {
   .scroll-hint {
     display: none;
   }
+
+  .hero-art {
+    display: none;
+  }
+
+  .seal {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    font-size: 27px;
+  }
+
+  .brand-name {
+    font-size: 25px;
+  }
 }
 
 /* ============ 减少动效 ============ */
@@ -743,13 +866,16 @@ onBeforeUnmount(() => {
     animation: none;
   }
 
-  .eyebrow,
   .sub,
   .actions,
   .hero-foot,
   .topbar,
   .scroll-hint {
     animation: fade-up 300ms ease both;
+  }
+
+  .hero-art {
+    animation: none;
   }
 
   .section-head,

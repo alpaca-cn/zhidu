@@ -204,7 +204,7 @@ async function loadDetail(planId: number): Promise<void> {
   }
 }
 
-async function loadMistakeCount(): Promise<void> {
+  async function loadMistakeCount(): Promise<void> {
   if (!courseId.value) return
   try {
     const list = await listMistakes(courseId.value)
@@ -212,8 +212,33 @@ async function loadMistakeCount(): Promise<void> {
   } catch {
     // 错题数只是附加信息，取不到不影响主流程
     mistakeCount.value = 0
+    }
   }
-}
+
+  /**
+   * 切换课程：先把上一门课的残留状态清干净再加载新课程的计划。
+   *
+   * 原来这里只调了 loadPlans()：旧计划的详情（currentPlanId / detail）、
+   * 生成中轮询、错题计数都还是上一门课的——列表换成了新课程，右边却
+   * 还挂着旧课程的考点，看起来像"切了没生效 / 串课了"。
+   */
+    async function onCourseChange(): Promise<void> {
+      stopPoll()
+      generatingIds.value.clear()
+      currentPlanId.value = null
+      detail.value = null
+      expandedDayId.value = null
+      quizOpen.value = false
+      quizDayId.value = null
+      quizQuestions.value = []
+      quizPicked.value = {}
+      quizResults.value = {}
+      quizSummary.value = ''
+      quizIndex.value = 0
+      plans.value = []
+      mistakeCount.value = 0
+      await Promise.all([loadPlans(), loadMistakeCount()])
+    }
 
 // ================================================================
 // 轮询生成状态
@@ -605,7 +630,7 @@ onBeforeUnmount(stopPoll)
       <!-- 课程选择 -->
       <div class="course-bar" v-if="courses.length">
         <label>课程</label>
-        <select v-model.number="courseId" @change="loadPlans()">
+          <select v-model.number="courseId" @change="onCourseChange()">
           <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
         <span class="hint" v-if="mistakeCount > 0">
@@ -1005,16 +1030,11 @@ onBeforeUnmount(stopPoll)
   color: var(--text-2);
 }
 
-.course-bar select {
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14.5px;
-  font-family: inherit;
-  cursor: pointer;
-}
+  /* 使用 main.css 的统一 select 样式（带 chevron）。原来这里的
+     background 简写会把全局箭头 background-image 清掉，看起来像没有下拉。 */
+  .course-bar select {
+    min-width: 132px;
+  }
 
 .course-bar .hint {
   padding: 3px 9px;

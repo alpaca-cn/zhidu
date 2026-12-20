@@ -1216,12 +1216,11 @@ onBeforeUnmount(() => {
   font-size: 14px;
   color: var(--text-2);
 }
-.inline-fields input,
-.folder-form input,
-.member-add input,
-.member-add select,
-.settings-form input,
-.settings-form textarea {
+  .inline-fields input,
+  .folder-form input,
+  .member-add input,
+  .settings-form input,
+  .settings-form textarea {
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
@@ -1230,8 +1229,12 @@ onBeforeUnmount(() => {
   color: var(--text);
   background: #fff;
   outline: none;
-  font-family: inherit;
-}
+    font-family: inherit;
+  }
+  /* 成员面板的角色下拉沿用全局 select 样式（别被上面的 background 简写清掉箭头） */
+  .member-add select {
+    height: 38px;
+  }
 .settings-form textarea {
   height: auto;
   padding: 8px 10px;
@@ -1928,16 +1931,19 @@ onBeforeUnmount(() => {
   color: #fff;
   font-weight: 700;
 }
-.pg-size {
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  font-size: 14px;
-  color: var(--text-2);
-  padding: 0 6px;
-  font-family: inherit;
-}
+  .pg-size {
+    height: 32px;
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background-color: #fff;
+    font-size: var(--fs-sm);
+    color: var(--text-2);
+    padding: 0 30px 0 10px;
+    background-position: right 9px center;
+    background-size: 12px;
+    font-family: inherit;
+  }
 /* ---------------- 弹窗 ---------------- */
 .modal-mask {
   position: fixed;
