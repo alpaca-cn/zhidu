@@ -945,14 +945,6 @@ onBeforeUnmount(() => {
             已入库《{{ lastUpload.name }}》：{{ lastUpload.pageCount }} 页 → {{ lastUpload.chunkCount }} 个切片，解析耗时 {{ lastUpload.elapsedMs }}ms。向量化在后台进行，完成后状态会自动更新。
           </p>
 
-          <!-- 向量化不可用时的说明：避免一列「关键词」被误读成资料坏了 -->
-          <p
-            v-if="!loading && documents.length && documents.every((d) => d.vectorStatus === 'FAILED')"
-            class="msg info"
-          >
-            当前未配置向量模型，全部资料使用<b>关键词检索</b>：问答、预览、导出都正常可用，只是语义召回弱一些。配置 <code>EMBEDDING_API_KEY</code> 后重启即可切换为「语义 + 关键词」。
-          </p>
-
           <!-- 文件表格 -->
           <div class="table-wrap">
             <table class="tbl">
@@ -963,7 +955,7 @@ onBeforeUnmount(() => {
                   <th>文件大小</th>
                   <th>实际 token / 分段</th>
                   <th>上传状态</th>
-                  <th>检索方式</th>
+                  <th>解析状态</th>
                   <th>是否公开</th>
                   <th>上传时间</th>
                   <th class="col-ops">操作</th>
@@ -985,20 +977,7 @@ onBeforeUnmount(() => {
                   <td>{{ fmtSize(d.sizeBytes) }}</td>
                   <td>{{ d.chunkCount }} 段</td>
                   <td><span class="badge" :class="{ ok: d.status === 'COMPLETED', bad: d.status === 'FAILED', warn: d.status === 'PARSING' || d.status === 'UPLOADING' }">{{ d.status === 'COMPLETED' ? '已完成' : d.status === 'FAILED' ? '失败' : d.status === 'PARSING' ? '解析中' : '上传中' }}</span></td>
-                  <td>
-                    <!-- 这一列表述的是「这份资料现在能用哪种检索」，不是失败状态。
-                         向量化失败 ≠ 资料不可用：检索会自动降级到 ngram BM25 关键词路，
-                         问答照常能答（只是语义召回弱一些）。所以：
-                           - 用中性色，不用红色（红色会让人以为整页坏了）
-                           - 文案写「关键词」而不是「失败」——「降级中」这类进行时态
-                             读起来像「正在出问题」，而资料其实完全可用
-                         hover 保留真实原因（如缺 EMBEDDING_API_KEY 的 401）。 -->
-                    <span
-                      class="badge"
-                      :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', dim: d.vectorStatus === 'FAILED' }"
-                      :title="d.vectorStatus === 'FAILED' ? ('已降级为关键词检索，问答正常可用。原因：' + (d.errorMsg || '未配置向量模型')) : ''"
-                    >{{ d.vectorStatus === 'COMPLETED' ? '语义 + 关键词' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '关键词' }}</span>
-                  </td>
+                  <td><span class="badge" :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', bad: d.vectorStatus === 'FAILED' }">{{ d.vectorStatus === 'COMPLETED' ? '已就绪' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '失败' }}</span></td>
                   <td><span class="scope" :class="scopeClass(d.scope)">{{ scopeLabel(d.scope) }}</span></td>
                   <td>{{ fmtTime(d.createdAt) }}</td>
                   <td class="col-ops">
@@ -1269,19 +1248,6 @@ onBeforeUnmount(() => {
   background: #e4f4ea;
   color: #1a8f5c;
   border: 1px solid rgba(26, 143, 92, 0.16);
-}
-/* 说明性提示：中性蓝灰，不是错误也不是成功 */
-.msg.info {
-  background: #eef3fa;
-  color: #3a5578;
-  border: 1px solid rgba(58, 85, 120, 0.14);
-}
-.msg.info code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(58, 85, 120, 0.1);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
 }
 .layout {
   display: grid;
@@ -1807,9 +1773,6 @@ onBeforeUnmount(() => {
 .badge.ok { background: #e4f4ea; color: #1a8f5c; }
 .badge.warn { background: #fdf1dd; color: #b97a12; }
 .badge.bad { background: #fbeae7; color: #b0342a; }
-/* 中性灰：表示「功能可用，只是模式不同」，不是错误。
-   用红色会让人以为整页资料都坏了（8 份文档全走关键词路时满屏红）。 */
-.badge.dim { background: #eef0f3; color: #5b6472; }
 .scope {
   display: inline-block;
   padding: 2px 8px;
