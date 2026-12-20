@@ -955,7 +955,7 @@ onBeforeUnmount(() => {
                   <th>文件大小</th>
                   <th>实际 token / 分段</th>
                   <th>上传状态</th>
-                  <th>解析状态</th>
+                  <th>语义检索</th>
                   <th>是否公开</th>
                   <th>上传时间</th>
                   <th class="col-ops">操作</th>
@@ -977,7 +977,18 @@ onBeforeUnmount(() => {
                   <td>{{ fmtSize(d.sizeBytes) }}</td>
                   <td>{{ d.chunkCount }} 段</td>
                   <td><span class="badge" :class="{ ok: d.status === 'COMPLETED', bad: d.status === 'FAILED', warn: d.status === 'PARSING' || d.status === 'UPLOADING' }">{{ d.status === 'COMPLETED' ? '已完成' : d.status === 'FAILED' ? '失败' : d.status === 'PARSING' ? '解析中' : '上传中' }}</span></td>
-                  <td><span class="badge" :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', bad: d.vectorStatus === 'FAILED' }">{{ d.vectorStatus === 'COMPLETED' ? '已就绪' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '失败' }}</span></td>
+                  <td>
+                    <!-- 这一列是 vectorStatus（向量化），不是解析状态。
+                         原来表头写「解析状态」+ 失败文案写「失败」，会让人误以为
+                         文档解析坏了；实际解析是左边那列 status，通常都是 COMPLETED。
+                         失败时补 title，鼠标悬停能看到真实原因（如缺 EMBEDDING_API_KEY）。 -->
+                    <span
+                      class="badge"
+                      :class="{ ok: d.vectorStatus === 'COMPLETED', warn: d.vectorStatus === 'PENDING' || d.vectorStatus === 'PROCESSING', bad: d.vectorStatus === 'FAILED' }"
+                      :title="d.vectorStatus === 'FAILED' ? (d.errorMsg || '向量化失败，检索会降级为关键词匹配') : ''"
+                    >{{ d.vectorStatus === 'COMPLETED' ? '已就绪' : d.vectorStatus === 'PENDING' ? '排队中' : d.vectorStatus === 'PROCESSING' ? '向量化中' : '降级中' }}</span>
+                    <span v-if="d.vectorStatus === 'FAILED'" class="badge-note">关键词模式</span>
+                  </td>
                   <td><span class="scope" :class="scopeClass(d.scope)">{{ scopeLabel(d.scope) }}</span></td>
                   <td>{{ fmtTime(d.createdAt) }}</td>
                   <td class="col-ops">
@@ -1773,6 +1784,13 @@ onBeforeUnmount(() => {
 .badge.ok { background: #e4f4ea; color: #1a8f5c; }
 .badge.warn { background: #fdf1dd; color: #b97a12; }
 .badge.bad { background: #fbeae7; color: #b0342a; }
+/* 「降级中」旁边的解释：说明问答仍可用，只是走了关键词路 */
+.badge-note {
+  margin-left: 5px;
+  font-size: 11px;
+  color: #9a8f86;
+  white-space: nowrap;
+}
 .scope {
   display: inline-block;
   padding: 2px 8px;
