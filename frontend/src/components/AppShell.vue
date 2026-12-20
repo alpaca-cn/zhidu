@@ -645,8 +645,13 @@ function toggle(): void {
   min-width: 0;
   min-height: 100vh;
   margin-left: 268px;
-  /* 页面切换入场：只淡入 + 轻微上浮，不做位移滑动 */
-  animation: content-enter var(--dur-slow) var(--ease-out) both;
+    /* 页面切换入场：只淡入 + 轻微上浮，不做位移滑动 */
+    /* fill-mode 用 backwards 而不是 both：both 会让动画结束后仍保持
+       「动画生效」状态，其末帧 transform:none 仍建立一个固定定位包含块，
+       导致页面里 position:fixed 的弹窗（自测题面板等）相对整个可滚动
+       .content 居中、而不是相对视口居中（实测在长页面上弹窗掉到屏幕外）。
+       backwards 只在开始前应用首帧，结束后回到基础样式，无副作用。 */
+    animation: content-enter var(--dur-slow) var(--ease-out) backwards;
 }
 
 /*
@@ -660,8 +665,9 @@ function toggle(): void {
  * 只让 .content 动，侧栏就是静止的，视觉上"内容换了、框架没动"，
  * 这也是导航类界面该有的感觉。
  *
- * 为什么用 both 而不是 forwards：动画结束后保留最终状态，
- * 避免某些浏览器在动画结束的瞬间回跳一帧（内容闪一下）。
+   * 为什么用 backwards：动画结束后属性回到自然值（opacity:1 / transform:none），
+   * 与末帧完全一致，不会回跳；同时动画不再保持"生效"状态，
+   * fixed 弹窗才能相对视口定位（both/forwards 会留下包含块，见上）。
  */
 @keyframes content-enter {
   from {
@@ -684,9 +690,9 @@ function toggle(): void {
  * 只作用于直接子元素，且只动 transform/opacity，走合成层。
  * 延迟压在 40–120ms：再长就会让"换页"变成"等页"。
  */
-.content > * {
-  animation: content-child-in var(--dur-slow) var(--ease-out) both;
-}
+  .content > * {
+    animation: content-child-in var(--dur-slow) var(--ease-out) backwards;
+  }
 
 .content > *:nth-child(1) { animation-delay: 40ms; }
 .content > *:nth-child(2) { animation-delay: 80ms; }
