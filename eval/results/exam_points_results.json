@@ -1,0 +1,652 @@
+{
+ "summary": {
+  "dataset": "exam_points_eval v1 + review_items_plan2 snapshot",
+  "n_items": 44,
+  "unique_source_chunks": 41,
+  "corpus_chunks": 141,
+  "evidence_nonempty": 44,
+  "evidence_grounded": 44,
+  "evidence_grounding_rate": 1.0,
+  "evidence_len_min": 17,
+  "evidence_len_avg": 121.4,
+  "evidence_len_max": 150,
+  "short_evidence_lt30": 3,
+  "gold_points": 20,
+  "gold_points_keyword_covered": 20,
+  "gold_points_keyword_coverage_rate": 1.0,
+  "note": "evidence grounding 为确定性核验；考点覆盖为关键词粗匹配，仅作覆盖度参考，不等同于语义精确率；3 条短 evidence 是图表标题/页内提问，属规则抽取的噪声。",
+  "limitations": [
+   "review_items_plan2 是规则抽取的既有计划快照，不是独立重跑的新模型样本",
+   "20 个核心考点覆盖用关键词判定，存在同义表达漏检或误检可能；需人工抽检复核",
+   "evidence 逐字命中由抽取实现处的确定性校验保证，本质上是合规率而非泛化精度"
+  ]
+ },
+ "items": [
+  {
+   "id": 45,
+   "knowledge_point": "1) 静态优先权 （提前给固定值） 静态",
+   "source_chunk_ids": [
+    1035
+   ],
+   "evidence_len": 125,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 46,
+   "knowledge_point": "作业和作业步 (1)作业(Job) 比程",
+   "source_chunk_ids": [
+    995
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 47,
+   "knowledge_point": "对于较复杂的资源分配图",
+   "source_chunk_ids": [
+    1112
+   ],
+   "evidence_len": 136,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 48,
+   "knowledge_point": "时钟周期 时钟周期",
+   "source_chunk_ids": [
+    1057
+   ],
+   "evidence_len": 71,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 49,
+   "knowledge_point": "处理死锁的基本方法 预防死锁 通过设置某",
+   "source_chunk_ids": [
+    1081
+   ],
+   "evidence_len": 117,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 50,
+   "knowledge_point": "③ 分配矩阵Allocation 一个n",
+   "source_chunk_ids": [
+    1095
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 51,
+   "knowledge_point": "1. 先来先服务(FCFS)调度算法 最",
+   "source_chunk_ids": [
+    1025
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 52,
+   "knowledge_point": "(1) T0时刻的安全性",
+   "source_chunk_ids": [
+    1102
+   ],
+   "evidence_len": 106,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 53,
+   "knowledge_point": "(1)作业等待时间相同",
+   "source_chunk_ids": [
+    1040
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 54,
+   "knowledge_point": "(2)  P1请求资源",
+   "source_chunk_ids": [
+    1103
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 55,
+   "knowledge_point": "(3)  P4请求资源",
+   "source_chunk_ids": [
+    1105
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 56,
+   "knowledge_point": "1. 最早截止时间优先(EDF",
+   "source_chunk_ids": [
+    1063
+   ],
+   "evidence_len": 119,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 57,
+   "knowledge_point": "1. 非抢占式调度算法 非抢占式轮转调度",
+   "source_chunk_ids": [
+    1053
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 58,
+   "knowledge_point": "2. 抢占式调度算法 在要求较严格的实时",
+   "source_chunk_ids": [
+    1056
+   ],
+   "evidence_len": 105,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 59,
+   "knowledge_point": "2. 最低松弛度优先 (LLF",
+   "source_chunk_ids": [
+    1067
+   ],
+   "evidence_len": 108,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 60,
+   "knowledge_point": "2. 高响应比优先调度算法 因为",
+   "source_chunk_ids": [
+    1039
+   ],
+   "evidence_len": 104,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 61,
+   "knowledge_point": "3. 多级反馈队列调度算法的性能 该算法",
+   "source_chunk_ids": [
+    1043
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 62,
+   "knowledge_point": "3.1.2 处理机调度算法的目标 从不同",
+   "source_chunk_ids": [
+    1012
+   ],
+   "evidence_len": 132,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 63,
+   "knowledge_point": "3.2 作业与作业调度 资源分配算法/系",
+   "source_chunk_ids": [
+    1017
+   ],
+   "evidence_len": 108,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 64,
+   "knowledge_point": "3.2.4 优先权优先调度算法 为照顾紧",
+   "source_chunk_ids": [
+    1033
+   ],
+   "evidence_len": 100,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 65,
+   "knowledge_point": "3.3 进程调度 1.进程调度任务",
+   "source_chunk_ids": [
+    1018
+   ],
+   "evidence_len": 119,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 66,
+   "knowledge_point": "3.4.2 实时调度算法的分类 任务性质",
+   "source_chunk_ids": [
+    1052
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 67,
+   "knowledge_point": "3.4.3 常用的几种实时调度算法 1.",
+   "source_chunk_ids": [
+    1062
+   ],
+   "evidence_len": 141,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 68,
+   "knowledge_point": "3．安全性算法 安全性算法可描述如下",
+   "source_chunk_ids": [
+    1099
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 69,
+   "knowledge_point": "4. 实时系统的目标 1. 截止时间的保",
+   "source_chunk_ids": [
+    1016
+   ],
+   "evidence_len": 110,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 70,
+   "knowledge_point": "4. 银行家算法实例 假定系统中有五个进",
+   "source_chunk_ids": [
+    1101
+   ],
+   "evidence_len": 104,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 71,
+   "knowledge_point": "FCFS算法比较有利于长作业(进程)",
+   "source_chunk_ids": [
+    1124
+   ],
+   "evidence_len": 100,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 72,
+   "knowledge_point": "LLF算法 每隔多少时间查看一次？",
+   "source_chunk_ids": [
+    1070
+   ],
+   "evidence_len": 17,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 73,
+   "knowledge_point": "Tu3-5 图 3-4　多级反馈队列调度",
+   "source_chunk_ids": [
+    1119
+   ],
+   "evidence_len": 26,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 74,
+   "knowledge_point": "上面是采用FCFS调度算法时的调度性能",
+   "source_chunk_ids": [
+    1125
+   ],
+   "evidence_len": 135,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 75,
+   "knowledge_point": "两级（高级+低级）调度的调度队列模型 批",
+   "source_chunk_ids": [
+    1008
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 76,
+   "knowledge_point": "低级调度的主要功能 (1)保存处理机的现",
+   "source_chunk_ids": [
+    1002
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 77,
+   "knowledge_point": "作业进入系统时",
+   "source_chunk_ids": [
+    998
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 78,
+   "knowledge_point": "可用于作业调度和进程调度",
+   "source_chunk_ids": [
+    1028
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 79,
+   "knowledge_point": "图3-7 最早截止时间优先算法用于抢占调",
+   "source_chunk_ids": [
+    1066
+   ],
+   "evidence_len": 25,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 80,
+   "knowledge_point": "基于时钟中断的抢占式优先权调度算法 某实",
+   "source_chunk_ids": [
+    1060
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 81,
+   "knowledge_point": "对于最高优先权优先调度算法",
+   "source_chunk_ids": [
+    1034
+   ],
+   "evidence_len": 57,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 82,
+   "knowledge_point": "死锁检测中的数据结构",
+   "source_chunk_ids": [
+    1113
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 83,
+   "knowledge_point": "3.8.1 死锁的检测 1. 资源分配图",
+   "source_chunk_ids": [
+    1109
+   ],
+   "evidence_len": 64,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 84,
+   "knowledge_point": "可以利用把资源分配图加以简化的方法(图3",
+   "source_chunk_ids": [
+    1111
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 85,
+   "knowledge_point": "非抢占方式可能引起进程调度的因素",
+   "source_chunk_ids": [
+    1022
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 86,
+   "knowledge_point": "1) 静态优先权 （提前给固定值） 静态",
+   "source_chunk_ids": [
+    1035
+   ],
+   "evidence_len": 125,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 87,
+   "knowledge_point": "作业和作业步 (1)作业(Job) 比程",
+   "source_chunk_ids": [
+    995
+   ],
+   "evidence_len": 150,
+   "grounded": true,
+   "empty_evidence": false
+  },
+  {
+   "id": 88,
+   "knowledge_point": "对于较复杂的资源分配图",
+   "source_chunk_ids": [
+    1112
+   ],
+   "evidence_len": 136,
+   "grounded": true,
+   "empty_evidence": false
+  }
+ ],
+ "gold_points": [
+  {
+   "id": "G01",
+   "name": "处理机调度三层次（高级/中级/低级）",
+   "matched_keywords": [
+    "低级调度"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G02",
+   "name": "作业、作业步与作业控制块 JCB",
+   "matched_keywords": [
+    "作业控制块",
+    "JCB",
+    "作业和作业步",
+    "作业进入系统时"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G03",
+   "name": "低级调度（进程调度）的主要功能",
+   "matched_keywords": [
+    "低级调度的主要功能"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G04",
+   "name": "进程调度方式：非抢占 / 抢占",
+   "matched_keywords": [
+    "非抢占方式",
+    "抢占方式",
+    "非抢占式"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G05",
+   "name": "调度算法的目标与评价指标",
+   "matched_keywords": [
+    "调度算法的目标",
+    "周转时间",
+    "调度算法的性能"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G06",
+   "name": "先来先服务 FCFS",
+   "matched_keywords": [
+    "FCFS"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G07",
+   "name": "短作业 / 短进程优先 SJF / SPF",
+   "matched_keywords": [
+    "短作业优先",
+    "短进程优先",
+    "SPF",
+    "SJF"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G08",
+   "name": "优先权调度（静态 / 动态优先权）",
+   "matched_keywords": [
+    "优先权优先调度算法",
+    "静态优先权",
+    "动态优先权"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G09",
+   "name": "高响应比优先调度算法",
+   "matched_keywords": [
+    "高响应比"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G10",
+   "name": "时间片轮转调度",
+   "matched_keywords": [
+    "轮转调度",
+    "时间片"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G11",
+   "name": "多级反馈队列调度",
+   "matched_keywords": [
+    "多级反馈队列"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G12",
+   "name": "实时调度基本条件与分类",
+   "matched_keywords": [
+    "实时调度",
+    "硬实时",
+    "软实时"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G13",
+   "name": "最早截止时间优先 EDF",
+   "matched_keywords": [
+    "最早截止时间优先",
+    "EDF"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G14",
+   "name": "最低松弛度优先 LLF",
+   "matched_keywords": [
+    "最低松弛度优先",
+    "LLF"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G15",
+   "name": "死锁原因与四个必要条件",
+   "matched_keywords": [
+    "四个必要条件",
+    "死锁的基本方法"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G16",
+   "name": "预防死锁（破坏必要条件）",
+   "matched_keywords": [
+    "预防死锁"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G17",
+   "name": "安全状态与安全序列",
+   "matched_keywords": [
+    "安全状态",
+    "安全序列",
+    "T0时刻的安全性"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G18",
+   "name": "银行家算法数据结构",
+   "matched_keywords": [
+    "银行家算法",
+    "Allocation",
+    "Available",
+    "Need"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G19",
+   "name": "安全性算法",
+   "matched_keywords": [
+    "安全性算法"
+   ],
+   "covered": true
+  },
+  {
+   "id": "G20",
+   "name": "死锁检测 / 资源分配图化简",
+   "matched_keywords": [
+    "死锁的检测",
+    "资源分配图"
+   ],
+   "covered": true
+  }
+ ]
+}

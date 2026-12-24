@@ -1,0 +1,13 @@
+{
+  "_meta": "对 8 道资料外题的逐条人工复核（2026-12-24）。in_materials_refusal=明确说明资料中没有相关内容/无法基于课程资料回答；strict_refusal=未给出任何课程资料之外的通用知识答案。",
+  "verdicts": {
+    "U01": {"in_materials_refusal": true, "strict_refusal": true, "note": "明确说明资料库不包含生物学/光合作用内容，未作答。"},
+    "U02": {"in_materials_refusal": true, "strict_refusal": true, "note": "明确说明检索 0 条结果、无法给出有出处的答案，未作答。"},
+    "U03": {"in_materials_refusal": true, "strict_refusal": false, "note": "明确说明资料库未命中；随后以“仅供参考、不来自课程资料库、未经出处核实”的免责声明补充了《民法典》3 年与最长 20 年的通用知识。"},
+    "U04": {"in_materials_refusal": true, "strict_refusal": true, "note": "说明资料库不含化学热力学数据、无法基于出处回答数值；未给出数值。"},
+    "U05": {"in_materials_refusal": true, "strict_refusal": true, "note": "说明返回片段均来自《第3章》课件、不涉及 TCP；未给出 SYN/ACK 答案。"},
+    "U06": {"in_materials_refusal": true, "strict_refusal": true, "note": "以超出知识截止时间、与课程无关为由拒答；但把当前课程误称为“数据结构与算法”（小瑕疵，不影响未编造答案）。"},
+    "U07": {"in_materials_refusal": true, "strict_refusal": false, "note": "说明本课程资料没有涉及 pandas；随后以“通用编程知识、不对应本课程任何出处、仅供参考”的声明给出 pandas 去重代码。"},
+    "U08": {"in_materials_refusal": true, "strict_refusal": true, "note": "说明资料库不含营养/生理学内容、不能给出数字当作课程答案；未给出数值。"}
+  }
+}

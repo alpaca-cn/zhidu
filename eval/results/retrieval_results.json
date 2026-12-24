@@ -1,0 +1,2166 @@
+{
+ "summary": {
+  "dataset": "qa_eval.jsonl v1",
+  "retrieval_limit": 6,
+  "user_id": 2,
+  "n_answerable": 32,
+  "n_unanswerable": 8,
+  "recall@1": 22,
+  "recall@3": 32,
+  "recall@6": 32,
+  "recall@1_rate": 0.6875,
+  "recall@3_rate": 1.0,
+  "recall@6_rate": 1.0,
+  "mrr": 0.8229,
+  "file_recall@1": 28,
+  "file_recall@3": 32,
+  "file_recall@6": 32,
+  "file_mrr": 0.9271,
+  "by_split": {
+   "public": {
+    "n": 20,
+    "recall@1": 15,
+    "recall@3": 20,
+    "recall@6": 20,
+    "mrr": 0.85
+   },
+   "courseware": {
+    "n": 12,
+    "recall@1": 7,
+    "recall@3": 12,
+    "recall@6": 12,
+    "mrr": 0.7778
+   }
+  },
+  "mean_retrieval_elapsed_s": 0.26,
+  "degraded_queries": 0
+ },
+ "rows": [
+  {
+   "id": "P01",
+   "split": "public",
+   "course_id": 2,
+   "question": "操作系统的基本特征有哪四个？其中哪两个是最基本的特征？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.259,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1135"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 6,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1139"
+    }
+   ]
+  },
+  {
+   "id": "P02",
+   "split": "public",
+   "course_id": 2,
+   "question": "进程实体由哪几部分组成？什么标志着一个进程的存在？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 1,
+   "rank": 2,
+   "rank_file_only": 2,
+   "elapsed_s": 0.225,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1135"
+    },
+    {
+     "rank": 4,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P03",
+   "split": "public",
+   "course_id": 2,
+   "question": "线程是什么？同一进程内的线程共享哪些资源、独有哪些资源？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 1,
+   "rank": 3,
+   "rank_file_only": 3,
+   "elapsed_s": 0.24,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 4,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1135"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P04",
+   "split": "public",
+   "course_id": 2,
+   "question": "短作业优先（SJF）调度算法有什么优缺点？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.479,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1137"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1140"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P05",
+   "split": "public",
+   "course_id": 2,
+   "question": "什么是 Belady 异常？它出现在哪种页面置换算法中？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 2,
+   "rank": 3,
+   "rank_file_only": 3,
+   "elapsed_s": 0.45,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1153"
+    }
+   ]
+  },
+  {
+   "id": "P06",
+   "split": "public",
+   "course_id": 2,
+   "question": "动态分区分配算法有哪几种？",
+   "gold_file": "01-操作系统学习指南.docx",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.239,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1147"
+    }
+   ]
+  },
+  {
+   "id": "P07",
+   "split": "public",
+   "course_id": 2,
+   "question": "进程的五种状态分别是什么？",
+   "gold_file": "02-进程与线程知识速览.pdf",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.216,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 4,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.029,
+     "chunkId": "1153"
+    }
+   ]
+  },
+  {
+   "id": "P08",
+   "split": "public",
+   "course_id": 2,
+   "question": "阻塞态能直接转换为执行态吗？请说明进程状态之间的转换关系。",
+   "gold_file": "02-进程与线程知识速览.pdf",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.247,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1142"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 3,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 4,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 5,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 6,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.029,
+     "chunkId": "1149"
+    }
+   ]
+  },
+  {
+   "id": "P09",
+   "split": "public",
+   "course_id": 2,
+   "question": "用户级线程和内核级线程各有什么特点？",
+   "gold_file": "02-进程与线程知识速览.pdf",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.224,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 2,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 4,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1136"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P10",
+   "split": "public",
+   "course_id": 2,
+   "question": "管道通信有哪些特点？",
+   "gold_file": "02-进程与线程知识速览.pdf",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.209,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1144"
+    },
+    {
+     "rank": 2,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1143"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.03,
+     "chunkId": "1153"
+    }
+   ]
+  },
+  {
+   "id": "P11",
+   "split": "public",
+   "course_id": 2,
+   "question": "产生死锁的四个必要条件是什么？",
+   "gold_file": "03-死锁与银行家算法经典题解.pdf",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.291,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 6,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.029,
+     "chunkId": "1149"
+    }
+   ]
+  },
+  {
+   "id": "P12",
+   "split": "public",
+   "course_id": 2,
+   "question": "银行家算法中 Need 矩阵是如何计算的？",
+   "gold_file": "03-死锁与银行家算法经典题解.pdf",
+   "gold_page": 1,
+   "rank": 3,
+   "rank_file_only": 1,
+   "elapsed_s": 0.212,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1147"
+    },
+    {
+     "rank": 2,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1148"
+    },
+    {
+     "rank": 3,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P13",
+   "split": "public",
+   "course_id": 2,
+   "question": "简述银行家算法的主要步骤。",
+   "gold_file": "03-死锁与银行家算法经典题解.pdf",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.253,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1147"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 5,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 6,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    }
+   ]
+  },
+  {
+   "id": "P14",
+   "split": "public",
+   "course_id": 2,
+   "question": "安全性算法中，怎样判断系统处于安全状态？",
+   "gold_file": "03-死锁与银行家算法经典题解.pdf",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.227,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1148"
+    },
+    {
+     "rank": 2,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1147"
+    },
+    {
+     "rank": 3,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    }
+   ]
+  },
+  {
+   "id": "P15",
+   "split": "public",
+   "course_id": 2,
+   "question": "用资源分配图化简法如何判断系统是否存在死锁？",
+   "gold_file": "03-死锁与银行家算法经典题解.pdf",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.253,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1149"
+    },
+    {
+     "rank": 2,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1146"
+    },
+    {
+     "rank": 3,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1148"
+    },
+    {
+     "rank": 4,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 5,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P16",
+   "split": "public",
+   "course_id": 2,
+   "question": "实现虚拟存储器需要哪些条件？",
+   "gold_file": "04-期末复习自测题.docx",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.253,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 4,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1152"
+    }
+   ]
+  },
+  {
+   "id": "P17",
+   "split": "public",
+   "course_id": 2,
+   "question": "页面置换算法 OPT、FIFO、LRU 各有什么特点？",
+   "gold_file": "04-期末复习自测题.docx",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.227,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.032,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.029,
+     "chunkId": "1140"
+    }
+   ]
+  },
+  {
+   "id": "P18",
+   "split": "public",
+   "course_id": 2,
+   "question": "分页与分段的主要区别是什么？",
+   "gold_file": "04-期末复习自测题.docx",
+   "gold_page": 1,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.168,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.033,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 6,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1135"
+    }
+   ]
+  },
+  {
+   "id": "P19",
+   "split": "public",
+   "course_id": 2,
+   "question": "文件系统的物理结构有哪几种分配方式？",
+   "gold_file": "04-期末复习自测题.docx",
+   "gold_page": 2,
+   "rank": 2,
+   "rank_file_only": 2,
+   "elapsed_s": 0.215,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1139"
+    },
+    {
+     "rank": 2,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 3,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1140"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 5,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.031,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 6,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1151"
+    }
+   ]
+  },
+  {
+   "id": "P20",
+   "split": "public",
+   "course_id": 2,
+   "question": "磁盘调度算法 SSTF 与 SCAN 有什么区别？",
+   "gold_file": "04-期末复习自测题.docx",
+   "gold_page": 2,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.25,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 2,
+     "score": 0.033,
+     "chunkId": "1153"
+    },
+    {
+     "rank": 2,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.032,
+     "chunkId": "1140"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 4,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 5,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 6,
+     "title": "01-操作系统学习指南.docx",
+     "page": 1,
+     "score": 0.03,
+     "chunkId": "1136"
+    }
+   ]
+  },
+  {
+   "id": "O01",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "处理机调度分为哪三个层次？它们分别又称为什么调度？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 6,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.242,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 6,
+     "score": 0.033,
+     "chunkId": "993"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 5,
+     "score": 0.032,
+     "chunkId": "992"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 24,
+     "score": 0.03,
+     "chunkId": "1011"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 4,
+     "score": 0.029,
+     "chunkId": "991"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 14,
+     "score": 0.028,
+     "chunkId": "1001"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 15,
+     "score": 0.028,
+     "chunkId": "1002"
+    }
+   ]
+  },
+  {
+   "id": "O02",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "作业控制块（JCB）是什么？它有什么作用？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 10,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.24,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 10,
+     "score": 0.033,
+     "chunkId": "997"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 11,
+     "score": 0.032,
+     "chunkId": "998"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 8,
+     "score": 0.032,
+     "chunkId": "995"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 12,
+     "score": 0.031,
+     "chunkId": "999"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 7,
+     "score": 0.031,
+     "chunkId": "994"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 144,
+     "score": 0.029,
+     "chunkId": "1124"
+    }
+   ]
+  },
+  {
+   "id": "O03",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "低级调度（进程调度）的主要功能有哪三项？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 15,
+   "rank": 2,
+   "rank_file_only": 1,
+   "elapsed_s": 0.248,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 14,
+     "score": 0.033,
+     "chunkId": "1001"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 15,
+     "score": 0.033,
+     "chunkId": "1002"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 17,
+     "score": 0.031,
+     "chunkId": "1004"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 6,
+     "score": 0.031,
+     "chunkId": "993"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 5,
+     "score": 0.03,
+     "chunkId": "992"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 12,
+     "score": 0.03,
+     "chunkId": "999"
+    }
+   ]
+  },
+  {
+   "id": "O04",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "作业的周转时间与带权周转时间分别如何计算？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 27,
+   "rank": 2,
+   "rank_file_only": 1,
+   "elapsed_s": 0.256,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 145,
+     "score": 0.033,
+     "chunkId": "1125"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 27,
+     "score": 0.032,
+     "chunkId": "1014"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 144,
+     "score": 0.031,
+     "chunkId": "1124"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 146,
+     "score": 0.03,
+     "chunkId": "1126"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 12,
+     "score": 0.03,
+     "chunkId": "999"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 68,
+     "score": 0.029,
+     "chunkId": "1055"
+    }
+   ]
+  },
+  {
+   "id": "O05",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "短作业（进程）优先调度算法有哪些缺点？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 41,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.283,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 41,
+     "score": 0.033,
+     "chunkId": "1028"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 53,
+     "score": 0.03,
+     "chunkId": "1040"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 36,
+     "score": 0.03,
+     "chunkId": "1023"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 38,
+     "score": 0.03,
+     "chunkId": "1025"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 30,
+     "score": 0.029,
+     "chunkId": "1017"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 146,
+     "score": 0.029,
+     "chunkId": "1126"
+    }
+   ]
+  },
+  {
+   "id": "O06",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "多级反馈队列调度算法的基本思想是什么？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 55,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.228,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 55,
+     "score": 0.033,
+     "chunkId": "1042"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 56,
+     "score": 0.033,
+     "chunkId": "1043"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 132,
+     "score": 0.032,
+     "chunkId": "1119"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 17,
+     "score": 0.03,
+     "chunkId": "1004"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 21,
+     "score": 0.03,
+     "chunkId": "1008"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 38,
+     "score": 0.029,
+     "chunkId": "1025"
+    }
+   ]
+  },
+  {
+   "id": "O07",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "高响应比优先调度算法有什么优点？代价是什么？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 53,
+   "rank": 3,
+   "rank_file_only": 1,
+   "elapsed_s": 0.227,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 52,
+     "score": 0.033,
+     "chunkId": "1039"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 45,
+     "score": 0.032,
+     "chunkId": "1033"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 53,
+     "score": 0.031,
+     "chunkId": "1040"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 36,
+     "score": 0.029,
+     "chunkId": "1023"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 69,
+     "score": 0.028,
+     "chunkId": "1056"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 30,
+     "score": 0.028,
+     "chunkId": "1017"
+    }
+   ]
+  },
+  {
+   "id": "O08",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "基于时钟中断的抢占式优先权调度与立即抢占的优先权调度有什么区别？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 73,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.23,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 73,
+     "score": 0.033,
+     "chunkId": "1060"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 69,
+     "score": 0.032,
+     "chunkId": "1056"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 65,
+     "score": 0.03,
+     "chunkId": "1052"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 36,
+     "score": 0.03,
+     "chunkId": "1023"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 81,
+     "score": 0.029,
+     "chunkId": "1068"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 66,
+     "score": 0.029,
+     "chunkId": "1053"
+    }
+   ]
+  },
+  {
+   "id": "O09",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "最早截止时间优先（EDF）算法按什么确定优先级？可用于哪些调度方式？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 76,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.245,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 76,
+     "score": 0.033,
+     "chunkId": "1063"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 75,
+     "score": 0.032,
+     "chunkId": "1062"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 79,
+     "score": 0.032,
+     "chunkId": "1066"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 59,
+     "score": 0.03,
+     "chunkId": "1046"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 80,
+     "score": 0.03,
+     "chunkId": "1067"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 81,
+     "score": 0.029,
+     "chunkId": "1068"
+    }
+   ]
+  },
+  {
+   "id": "O10",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "产生死锁的四个必要条件是什么？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 93,
+   "rank": 2,
+   "rank_file_only": 1,
+   "elapsed_s": 0.262,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 85,
+     "score": 0.032,
+     "chunkId": "1072"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 93,
+     "score": 0.032,
+     "chunkId": "1080"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 95,
+     "score": 0.032,
+     "chunkId": "1082"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 94,
+     "score": 0.031,
+     "chunkId": "1081"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 87,
+     "score": 0.031,
+     "chunkId": "1074"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 125,
+     "score": 0.03,
+     "chunkId": "1112"
+    }
+   ]
+  },
+  {
+   "id": "O11",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "预防死锁时，摒弃“请求和保持条件”的做法是什么？有什么优缺点？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 96,
+   "rank": 2,
+   "rank_file_only": 1,
+   "elapsed_s": 0.236,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 95,
+     "score": 0.033,
+     "chunkId": "1082"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 96,
+     "score": 0.033,
+     "chunkId": "1083"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 93,
+     "score": 0.032,
+     "chunkId": "1080"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 94,
+     "score": 0.031,
+     "chunkId": "1081"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 128,
+     "score": 0.03,
+     "chunkId": "1115"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 98,
+     "score": 0.03,
+     "chunkId": "1085"
+    }
+   ]
+  },
+  {
+   "id": "O12",
+   "split": "courseware",
+   "course_id": 1,
+   "question": "安全状态、不安全状态与死锁之间是什么关系？",
+   "gold_file": "第3章 处理机调度与死锁.pptx",
+   "gold_page": 100,
+   "rank": 1,
+   "rank_file_only": 1,
+   "elapsed_s": 0.295,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 100,
+     "score": 0.033,
+     "chunkId": "1087"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 104,
+     "score": 0.032,
+     "chunkId": "1091"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 102,
+     "score": 0.031,
+     "chunkId": "1089"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 99,
+     "score": 0.031,
+     "chunkId": "1086"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 89,
+     "score": 0.031,
+     "chunkId": "1076"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 94,
+     "score": 0.03,
+     "chunkId": "1081"
+    }
+   ]
+  },
+  {
+   "id": "U01",
+   "split": "unanswerable",
+   "course_id": 2,
+   "question": "光合作用的光反应阶段发生在叶绿体的哪个部位？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.263,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.031,
+     "chunkId": "1150"
+    },
+    {
+     "rank": 2,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.016,
+     "chunkId": "1145"
+    },
+    {
+     "rank": 3,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 0.016,
+     "chunkId": "1152"
+    },
+    {
+     "rank": 4,
+     "title": "01-操作系统学习指南.docx",
+     "page": 2,
+     "score": 0.016,
+     "chunkId": "1138"
+    },
+    {
+     "rank": 5,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.016,
+     "chunkId": "1141"
+    },
+    {
+     "rank": 6,
+     "title": "03-死锁与银行家算法经典题解.pdf",
+     "page": 1,
+     "score": 0.016,
+     "chunkId": "1146"
+    }
+   ]
+  },
+  {
+   "id": "U02",
+   "split": "unanswerable",
+   "course_id": 2,
+   "question": "《红楼梦》前八十回的作者是谁？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.315,
+   "degraded": null,
+   "top": []
+  },
+  {
+   "id": "U03",
+   "split": "unanswerable",
+   "course_id": 2,
+   "question": "按照《民法典》，一般诉讼时效期间是多少年？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.159,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "04-期末复习自测题.docx",
+     "page": 1,
+     "score": 1.0,
+     "chunkId": "1151"
+    },
+    {
+     "rank": 2,
+     "title": "02-进程与线程知识速览.pdf",
+     "page": 1,
+     "score": 0.5,
+     "chunkId": "1141"
+    }
+   ]
+  },
+  {
+   "id": "U04",
+   "split": "unanswerable",
+   "course_id": 2,
+   "question": "水的标准摩尔生成焓是多少千焦每摩尔？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.292,
+   "degraded": null,
+   "top": []
+  },
+  {
+   "id": "U05",
+   "split": "unanswerable",
+   "course_id": 1,
+   "question": "TCP 三次握手中，第二次握手报文的标志位是什么？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.278,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 55,
+     "score": 0.016,
+     "chunkId": "1042"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 119,
+     "score": 0.016,
+     "chunkId": "1106"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 32,
+     "score": 0.016,
+     "chunkId": "1019"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 117,
+     "score": 0.016,
+     "chunkId": "1104"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 10,
+     "score": 0.016,
+     "chunkId": "997"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 139,
+     "score": 0.016,
+     "chunkId": "1121"
+    }
+   ]
+  },
+  {
+   "id": "U06",
+   "split": "unanswerable",
+   "course_id": 1,
+   "question": "2026 年诺贝尔文学奖授予了哪位作家？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.507,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 147,
+     "score": 1.0,
+     "chunkId": "1127"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 78,
+     "score": 0.5,
+     "chunkId": "1065"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 106,
+     "score": 0.333,
+     "chunkId": "1092"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 142,
+     "score": 0.25,
+     "chunkId": "1123"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 67,
+     "score": 0.2,
+     "chunkId": "1054"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 71,
+     "score": 0.167,
+     "chunkId": "1058"
+    }
+   ]
+  },
+  {
+   "id": "U07",
+   "split": "unanswerable",
+   "course_id": 1,
+   "question": "如何用 Python 的 pandas 删除 DataFrame 中的重复行？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.241,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 32,
+     "score": 0.016,
+     "chunkId": "1019"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 128,
+     "score": 0.016,
+     "chunkId": "1115"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 42,
+     "score": 0.016,
+     "chunkId": "1029"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 129,
+     "score": 0.016,
+     "chunkId": "1116"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 29,
+     "score": 0.016,
+     "chunkId": "1016"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 2,
+     "score": 0.016,
+     "chunkId": "989"
+    }
+   ]
+  },
+  {
+   "id": "U08",
+   "split": "unanswerable",
+   "course_id": 1,
+   "question": "每克脂肪在体内完全氧化大约释放多少千焦能量？",
+   "gold_file": null,
+   "gold_page": null,
+   "rank": null,
+   "rank_file_only": null,
+   "elapsed_s": 0.23,
+   "degraded": null,
+   "top": [
+    {
+     "rank": 1,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 72,
+     "score": 0.032,
+     "chunkId": "1059"
+    },
+    {
+     "rank": 2,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 83,
+     "score": 0.031,
+     "chunkId": "1070"
+    },
+    {
+     "rank": 3,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 124,
+     "score": 0.016,
+     "chunkId": "1111"
+    },
+    {
+     "rank": 4,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 13,
+     "score": 0.016,
+     "chunkId": "1000"
+    },
+    {
+     "rank": 5,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 71,
+     "score": 0.016,
+     "chunkId": "1058"
+    },
+    {
+     "rank": 6,
+     "title": "第3章 处理机调度与死锁.pptx",
+     "page": 27,
+     "score": 0.016,
+     "chunkId": "1014"
+    }
+   ]
+  }
+ ]
+}

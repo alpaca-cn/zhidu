@@ -1,0 +1,1282 @@
+[
+ {
+  "chunk_id": 988,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 1,
+  "chunk_index": 0,
+  "text": "war的根源：资源分配，\n不患寡而患不均！"
+ },
+ {
+  "chunk_id": 989,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 2,
+  "chunk_index": 0,
+  "text": "分配不合理：死结、纠纷"
+ },
+ {
+  "chunk_id": 990,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 3,
+  "chunk_index": 0,
+  "text": "已经是死结，想办法解开"
+ },
+ {
+  "chunk_id": 991,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 4,
+  "chunk_index": 0,
+  "text": "第三章 处理机调度与死锁\n3.1 处理机调度的层次和调度算法的目标\n\n3.2 作业与调度算法\n3.3 进程调度(Process Scheduling)\n3.4 实时调度(Real Scheduling)\n\n3.5 死锁(Deadlocks)概述\n3.6 预防死锁\n3.7 避免死锁\n3.8 死锁的检测与解除"
+ },
+ {
+  "chunk_id": 992,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 5,
+  "chunk_index": 0,
+  "text": "3.1 处理机调度的层次\n3.1.1 高级调度\n3.1.2 低级调度\n3.1.3 中级调度"
+ },
+ {
+  "chunk_id": 993,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 6,
+  "chunk_index": 0,
+  "text": "高级调度(High-Level Scheduling)\n又称作业调度，决定后备作业中谁调入内存运行\n低级调度(Low-Level Scheduling)\n又称进程调度，决定就绪队列中哪个进程获得CPU；\n中级调度(Intermediate-Level Scheduling)\n又称在虚拟存储器中引入，在内、外存对换区进行进程对换。"
+ },
+ {
+  "chunk_id": 994,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 7,
+  "chunk_index": 0,
+  "text": "高级调度(High Level Scheduling)\n又称作业调度或长程调度\n功能：按照一定的算法，从外存的后备队列中选取某些作业调入内存，并为它们创建进程、分配资源，再将进程插入就绪队列，准备执行。\n作业和作业步\n作业控制块\n作业调度"
+ },
+ {
+  "chunk_id": 995,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 8,
+  "chunk_index": 0,
+  "text": "作业和作业步\n(1)作业(Job)\n比程序更为广的概念，含：程序+数据+作业说明书\n根据说明书，对程序进行控制。批处理系统中，以作业为基本单位从外存调入内存。\n(2)作业步(Job Step)，Demo run\n作业的运行经过若干个相对独立、又相互关联的顺序加工步骤，每个加工步骤称为一个作业步。\n例如，典型的作业可分成三个作业步：① “编译”作业步，② “连结装配”作业步；③ “运行”作业步\n(3)作业流\n若干个作业进入系统后，依次存放，形成输入的作业流；在操作系统的控制下，逐个作业进行处理，形成处理作业流。"
+ },
+ {
+  "chunk_id": 996,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 9,
+  "chunk_index": 0,
+  "text": "事物都需操控、指挥中心，\nso is the 作业"
+ },
+ {
+  "chunk_id": 997,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 10,
+  "chunk_index": 0,
+  "text": "为管理和调度作业，多道批处理系统为每个作业设置一个作业控制块JCB，JCB是作业在系统中存在的标志，保存系统对作业进行管理和调度所需的全部信息。\n内容：\n（1）作业标识、用户名称、用户帐户、作业类型(CPU 繁忙型、I/O 繁忙型、批量型、终端型)、作业状态、调度信息(优先级、作业已运行时间)、\n（2）资源需求(预计运行时间、要求内存大小、要求I/O设备的类型和数量等)、进入系统时间、开始处理时间、作业完成时间、作业退出时间、资源使用情况等。\n作业控制块(Job Control Block， JCB)"
+ },
+ {
+  "chunk_id": 998,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 11,
+  "chunk_index": 0,
+  "text": "作业进入系统时，系统为其建立JCB，并根据作业类型将它插入相应的后备队列中。\n作业调度程序依据一定的调度算法调度它们，被调度到的作业将会装入内存。\n在作业运行期间，系统按照JCB中的信息对作业进行控制。\n当作业执行结束，进入完成状态时，系统负责回收分配给它的资源，撤消相应的JCB。\n作业控制块(Job Control Block)"
+ },
+ {
+  "chunk_id": 999,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 12,
+  "chunk_index": 0,
+  "text": "作业调度也称接纳调度(Admission Scheduling)\n主要功能\n根据作业控制块中信息，审查系统用户作业的资源需求，按一定算法，从外存的后备队列中选取作业调入内存，并创建进程、分配必要资源，再将新创建进程插入就绪队列，准备执行。\n用户希望自己作业的周转时间尽可能的少，而系统则希望作业的平均周转时间尽可能少，提高CPU 利用率和系统吞吐量。\n作业调度算法，既要满足用户要求，又要满足系统要求。在执行作业调度时，都须做出以下两个决定："
+ },
+ {
+  "chunk_id": 1000,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 13,
+  "chunk_index": 0,
+  "text": "作业调度(Admission Scheduling)\n① 招多少人？（接纳多少个作业）\n取决于多道程序度。作业数目太大，会影响系统的服务质量；作业太少时，又会导致系统的资源利用率和系统吞吐量太低；\n② 招谁？（接纳哪些作业）\n取决于所采用的调度算法。如先来先服务调度算法、短作业优先调度算法、响应比高者优先调度算法。。。"
+ },
+ {
+  "chunk_id": 1001,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 14,
+  "chunk_index": 0,
+  "text": "2 低级调度(Low Level Scheduling)\n也称进程调度或短程调度(ShortTerm Scheduling)，调度对象是进程(或内核级线程)。\n进程调度是最基本的一种调度，在多道批处理、分时和实时三种类型的OS中，都必须配置这级调度。\n1．低级调度的主要功能\n2．进程调度中的三个基本机制\n3．进程调度方式\n非抢占方式(Nonpreemptive Mode)\n抢占方式(Preemptive Mode)"
+ },
+ {
+  "chunk_id": 1002,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 15,
+  "chunk_index": 0,
+  "text": "低级调度的主要功能\n(1)保存处理机的现场信息。在进程调度时，首先需要保存当前进程的处理机的现场，如程序计数器、多个通用寄存器中的内容等，将它们送入该进程的进程控制块(PCB)中的相应单元。\n(2) 按某种算法选取进程。低级调度程序按某种算法如优先数算法、轮转法等，从就绪队列中选取一个进程，把它的状态改为运行状态，并准备把处理机分配给它。\n(3) 把处理器分配给进程。由分派程序(Dispatcher)把处理器分配给进程。此时需为选中的进程恢复处理机现场，即把选中进程的进程控制块内有关处理机现场的信息装入处理器相应的寄存器中，交接处理器控制权，让新进程从取出的断点处开始继续运行。"
+ },
+ {
+  "chunk_id": 1003,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 16,
+  "chunk_index": 0,
+  "text": "3. 中级调度\n把那些暂时不能运行的进程调至外存上去等待（不占用内存资源），即变成挂起状态（静止就绪/驻外存状态）。\n当进程具备运行条件且内存有空闲时，由中级调度决定把外存上哪些具备运行条件的静止就绪进程重新调入内存，并修改其状态为活动就绪，等待进程调度。\n中级调度实际上就是存储器管理中的对换功能。"
+ },
+ {
+  "chunk_id": 1004,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 17,
+  "chunk_index": 0,
+  "text": "调度的目标\n3.2.1　调度队列模型\n1. 仅有低级（进程）调度的调度队列模型\n2. 具有高级和低级调度的调度队列模型\n3. 具有三级调度的调度队列模型\n3.2.2　选择调度方式和算法的若干准则\n1．面向用户的准则\n2．面向系统的准则"
+ },
+ {
+  "chunk_id": 1005,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 18,
+  "chunk_index": 0,
+  "text": "图 　仅具有进程调度的调度队列模型\n1. 仅有进程调度的调度队列模型"
+ },
+ {
+  "chunk_id": 1006,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 19,
+  "chunk_index": 0,
+  "text": "仅有进程调度的调度队列模型\n进程在执行时可能出现以下三种情况：\n1. 时间片未用完，进程完成，进程便在释放处理机后进入完成状态；\n2. 时间片已用完，进程尚未完成，OS将该进程再放入就绪队列的末尾；\n3. 进程因某事件而阻塞，被OS放入阻塞队列。\n系统把处于就绪状态的进程组织成队列（用相应的栈、树或一个无序链表表示）。"
+ },
+ {
+  "chunk_id": 1007,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 20,
+  "chunk_index": 0,
+  "text": "图 3-2　具有高、低两级调度的调度队列模型\n2. 具有高级、低级调度的调度队列模型"
+ },
+ {
+  "chunk_id": 1008,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 21,
+  "chunk_index": 0,
+  "text": "两级（高级+低级）调度的调度队列模型\n批处理系统中，需要进程调度和作业调度，由后者按一定的作业调度算法，从外存的后备队列中选择一批作业调入内存，并为它们建立进程，送入就绪队列，然后按照一定的进程调度算法选择一个进程，分配处理机。\n与上一模型的区别主要有两方面：\n① 就绪队列的形式（优先权队列、无序链表）\n② 设置多个阻塞队列（每个对应某一个阻塞事件）"
+ },
+ {
+  "chunk_id": 1009,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 22,
+  "chunk_index": 0,
+  "text": "图 　具有三级调度时的调度队列模型\n3. 具有三级调度的调度队列模型"
+ },
+ {
+  "chunk_id": 1010,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 23,
+  "chunk_index": 0,
+  "text": "具有三级调度的调度队列模型\n就绪状态分为内存就绪(进程在内存中就绪)和外存就绪(进程在外存中就绪)\n阻塞状态分成内存阻塞和外存阻塞\n调出操作使进程状态由内存就绪转为外存就绪，由内存阻塞转为外存阻塞；而中级调度可使外存就绪转为内存就绪"
+ },
+ {
+  "chunk_id": 1011,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 24,
+  "chunk_index": 0,
+  "text": "有1、2、3多种调度方式\n到底要怎调度？"
+ },
+ {
+  "chunk_id": 1012,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 25,
+  "chunk_index": 0,
+  "text": "3.1.2 处理机调度算法的目标\n从不同的角度（需求不同）来选择哪种方式，譬如用户角度、处理机角度。实际调度算法选择是一个综合判断结果，主要取决于操作系统的类型和目标。\n1. 处理机调度算法共同目标\n2. 批处理系统目标\n3. 分时系统的目标\n4. 实时系统的目标"
+ },
+ {
+  "chunk_id": 1013,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 26,
+  "chunk_index": 0,
+  "text": "1. 处理机调度算法共同目标（从全局角度）\n1. 资源利用率高（系统吞吐量高）\n单位时间内系统所完成的作业数，跟作业本身和调度算法有关[ 批处理系统 ]\n\n2. 公平性 （每个进程都能轮到）\n调度方式和算法，不发生饥饿现象\n3. 各资源的平衡利用（每个设备都在忙）\n适当的调度算法，能保持系统中各类资源都处于忙碌状态。如CPU繁忙的作业和I/O繁忙的作业搭配\n4. 策略强制执行 譬如安全策略，必须准确执行"
+ },
+ {
+  "chunk_id": 1014,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 27,
+  "chunk_index": 0,
+  "text": "2. 批处理系统的目标\n1、周转时间(Turnaround time)短\n作业从提交给系统到作业完成所经历的时间（作业周转时间= 等待时间+运行时间\n=作业完成时刻 - 作业提交时刻\n[批处理系统]\n① 平均周转时间 T=（T1+T2+…+Tn）/n\n② 带权周转时间W = 周转时间/CPU执行时间\n2、系统吞吐量高(Max throughput)\n单位时间内完成的作业数\n3、处理机利用率高(Max CPU utilization)\n因CPU贵"
+ },
+ {
+  "chunk_id": 1015,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 28,
+  "chunk_index": 0,
+  "text": "3. 分时系统的目标\n2. 均衡性\n系统相应时间的快慢应与用户所请求服务的复杂性相适应\n1. 响应时间快(Min response time)\n从输入一个请求到给出首次响应的时间[分时系统]\n(此时进程并不一定执行完毕)"
+ },
+ {
+  "chunk_id": 1016,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 29,
+  "chunk_index": 0,
+  "text": "4. 实时系统的目标\n1. 截止时间的保证\n实时系统性能的重要指标，因而是选择实时调度算法的重要准则。\n开始截止时间（必须开始执行的最迟时间）和完成截止时间（必须完成的最迟时间）\n2. 可预测性\n希望连续，譬如游戏、电影"
+ },
+ {
+  "chunk_id": 1017,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 30,
+  "chunk_index": 0,
+  "text": "3.2 作业与作业调度\n资源分配算法/系统资源分配策略\n不同的系统，不同目标，采用不同的调度算法\n1 先来先服务（FCFS）算法\n2 短作业(进程)优先调度算法\n3 高优先权优先调度算法\n4 基于时间片的轮转调度算法"
+ },
+ {
+  "chunk_id": 1018,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 31,
+  "chunk_index": 0,
+  "text": "3.3 进程调度\n1.进程调度任务：\n保存处理机的现场信息\n按某种算法选取进程\n把处理机分配给进程\n2. 相应机制\n1 排队器： 按指定算法排\n2 分派器 ：依据调度程序选进程\n3 上下文切换器： 执行大量的load 和store\nP47"
+ },
+ {
+  "chunk_id": 1019,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 32,
+  "chunk_index": 0,
+  "text": "CPU Scheduler（CPU调度）\nSelects from among the processes in memory that are ready to execute, and allocates the CPU to one of them.\nCPU scheduling decisions may take place when a process:\n1.\tSwitches from running to waiting state(运行-阻塞)\n2.\tSwitches from running to ready state(运行-就绪)\n3.\tSwitches from waiting to ready(阻塞-就绪)\n4.\tTerminates(结束)"
+ },
+ {
+  "chunk_id": 1020,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 33,
+  "chunk_index": 0,
+  "text": "进程调度机制\n(1) 排队器\n(2) 分派器（ Dispatcher ）\n(3) 上下文切换器"
+ },
+ {
+  "chunk_id": 1021,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 34,
+  "chunk_index": 0,
+  "text": "3．进程调度方式\n(1) 非抢占方式 (Non-preemptive Mode)\n一旦把处理机分配给某进程后，不管它要运行多长时间，都一直让它运行下去，不抢，等。\n直至该进程完成，自愿释放处理机，或发生某事件而被阻塞时，才再把处理机分配给其他进程。"
+ },
+ {
+  "chunk_id": 1022,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 35,
+  "chunk_index": 0,
+  "text": "非抢占方式可能引起进程调度的因素：\n① 自己down掉了：正在执行的进程执行完毕，或因发生某事件而不能再继续执行；\n②自己跑去做别的事：执行中的进程因提出I/O请求而暂停执行；\n③ 自己被阻塞：在进程通信或同步过程中执行了某种原语操作，如wait操作、Block原语。\n优点是实现简单，系统开销小，适用于大多数批处理系统环境。但难以满足紧急任务的要求——立即执行。"
+ },
+ {
+  "chunk_id": 1023,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 36,
+  "chunk_index": 0,
+  "text": "(2) 抢占方式(preemptive Mode)\n优先权原则\n短作业(进程)优先原则\n时间片原则\n（抢）根据某种原则暂停正在执行的进程，将处理机重新分配给另一进程。\n优点：能满足对响应时间有严格要求的实时任务的需求。\n缺点：调度所需付出的开销较大。\n（盗亦有道）抢占的几条原则："
+ },
+ {
+  "chunk_id": 1024,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 37,
+  "chunk_index": 0,
+  "text": "Alternating Sequence of CPU And I/O Bursts\n(CPU-I/O调度的交替序列)"
+ },
+ {
+  "chunk_id": 1025,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 38,
+  "chunk_index": 0,
+  "text": "1. 先来先服务(FCFS)调度算法\n最简单，可用于作业调度和进程调度\n在作业调度中，是从后备作业队列中选择一个或多个最先进入该队列的作业，调入内存，分配资源、创建进程，放入就绪队列。\n在进程调度中，是从就绪队列中选择一个最先进入队列的进程，分配处理机使之运行。进程则一直运行到完成或发生某事件而阻塞后才放弃处理机。\n特点：\n① 比较有利于长作业(进程)，而不利于短作业(进程) 。\n② 有利于CPU繁忙的作业，而不利于I/O繁忙的作业。 "
+ },
+ {
+  "chunk_id": 1026,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 39,
+  "chunk_index": 0,
+  "text": "Process\tBurst Time\nP1\t24\nP2 3\nP3 3\nSuppose that the processes arrive in the order: P1 , P2 , P3\nThe Gantt Chart for the schedule is:\n\nWaiting time for\nAverage waiting time:\n1. 先来先服务(FCFS)调度算法\nP1 = 0; P2 = 24; P3 = 27\n(0 + 24 + 27)/3 = 17"
+ },
+ {
+  "chunk_id": 1027,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 40,
+  "chunk_index": 0,
+  "text": "Suppose that the processes arrive in the order\nP2 , P3 , P1\nThe Gantt chart for the schedule is:\n\nWaiting time for P1 = 6; P2 = 0; P3 = 3\nAverage waiting time: (6 + 0 + 3)/3 = 3\nMuch better than previous case\n1. 先来先服务(FCFS)调度算法"
+ },
+ {
+  "chunk_id": 1028,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 41,
+  "chunk_index": 0,
+  "text": "可用于作业调度和进程调度。\n短作业优先(SJF) 是从后备队列中选择一/多个估计运行时间最短的作业，将它们调入内存运行。\n短进程优先(SPF) 则是从就绪队列中选出一个估计运行时间最短的进程运行，并一直执行到完成，或发生某事件而阻塞放弃处理机时再重新调度。\n缺点：\n2. 短作业(进程)优先调度算法(SJF/SPF)\n① 对长作业(进程)不利\n② 没有考虑紧迫程度\n③ 运行时间难以估计"
+ },
+ {
+  "chunk_id": 1029,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 42,
+  "chunk_index": 0,
+  "text": "Associate with each process the length of its next CPU burst(CPU周期). Use these lengths to schedule the process with the shortest time(最短时间).\nTwo schemes:\nNonpreemptive (非抢占) – once CPU given to the process it cannot be preempted until completes its CPU burst\npreemptive (抢占) – if a new process arrives with CPU burst length less than remaining time of current executing process, preempt."
+ },
+ {
+  "chunk_id": 1031,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 43,
+  "chunk_index": 0,
+  "text": "Example of Non-Preemptive(非抢占)SJF\nProcess Arrival Time Burst Time\nP1 0.0 7\nP2 2.0 4\nP3 4.0 1\nP4 5.0 4\nSJF (non-preemptive)\n\nAverage waiting time =\n(0 + 6 + 3 + 7)/4=4"
+ },
+ {
+  "chunk_id": 1032,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 44,
+  "chunk_index": 0,
+  "text": "Example of Preemptive(抢占) SJF\nProcess Arrival Time Burst Time\nP1 0.0 7\nP2 2.0 4\nP3 4.0 1\nP4 5.0 4\nSJF (preemptive)\n\nAverage waiting time =\n(9 + 1 + 0 +2)/4 = 3"
+ },
+ {
+  "chunk_id": 1033,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 45,
+  "chunk_index": 0,
+  "text": "3.2.4 优先权优先调度算法\n为照顾紧迫型作业，使之在进入系统后便获得优先处理\n1. 优先权的类型\n2. 高响应比优先调度算法\n(priority-scheduling algorithm，PSA)"
+ },
+ {
+  "chunk_id": 1034,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 46,
+  "chunk_index": 0,
+  "text": "对于最高优先权优先调度算法，关键在于：\n使用静态优先权，还是动态优先权\n如何确定进程的优先权。\n1. 优先权的类型"
+ },
+ {
+  "chunk_id": 1035,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 48,
+  "chunk_index": 0,
+  "text": "1) 静态优先权 （提前给固定值）\n静态优先权是在创建进程时确定的，且在进程的整个运行期间保持不变。\n优先权是利用某一范围内的一个整数来表示，又把它称为优先数，只是用法各异，有的系统用“0”表示最高优先权，当数值愈大时，其优先权愈低（有的系统相反）。"
+ },
+ {
+  "chunk_id": 1036,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 49,
+  "chunk_index": 0,
+  "text": "(1) 进程类型\n系统进程优先权高于用户进程优先权。\n(2) 进程对资源的需求\n根据进程估计执行时间及内存需要量，对要求少的 进程赋予较高的优先权。\n(3) 用户要求\n根据用户进程的紧迫程度、用户所付费用，来确定优先权。\n确定进程优先权的依据有三个方面\n静态优先权法简单易行，系统开销小，但不够精确，很可能出现优先权低的作业(进程)长期没有被调度的情况。因此，仅在要求不高的系统中才使用静态优先权。"
+ },
+ {
+  "chunk_id": 1037,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 50,
+  "chunk_index": 0,
+  "text": "Average waiting time =\nProcess Burst Time Priority\nP1 10.0 3\nP2 1.0 1\nP3 2.0 4\nP4 1.0 5\nP5 5.0 2\n(6 + 0 + 16 +18+1)/5 = 8.2"
+ },
+ {
+  "chunk_id": 1038,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 51,
+  "chunk_index": 0,
+  "text": "创建进程时所赋予的优先权，可随进程的推进或其等待时间的增加而改变，以获得更好调度性能。\n2) 动态优先权 （与时俱进）\n在就绪队列中，等待时间延长则优先级提高，从而使优先级较低的进程在等待足够的时间后，其优先级提高到可被调度执行；\n进程每执行一个时间片，就降低其优先级，从而一个进程持续执行时，其优先级降低到出让CPU。"
+ },
+ {
+  "chunk_id": 1039,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 52,
+  "chunk_index": 0,
+  "text": "2. 高响应比优先调度算法\n因为：响应时间=等待时间+服务时间\n所以：优先权=响应比RP：\n作业的优先级，随着等待时间的增加以速率a提高；则长\n作业在等待一定时间后，必有机会分配到处理机。\n优先权的变化规律："
+ },
+ {
+  "chunk_id": 1040,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 53,
+  "chunk_index": 0,
+  "text": "(1)作业等待时间相同，则要求服务的时间愈短，其优先权愈高，因而算法有利于短作业。\n(2) 要求服务时间相同，作业的优先权决定于其等待时间，等待时间愈长，其优先权愈高，因而实现的是先来先服务。\n(3) 对长作业，优先级随等待时间的增加而提高，当等待时间足够长时，优先级便可升到很高，也可获得处理机。\n既照顾了短作业，又考虑了作业到达的先后次序，不会使长作业长期得不到服务。因此，该算法实现了一种较好的折衷。\n但是，由于每次进行调度之前，都先做响应比的计算，增加了系统开销。"
+ },
+ {
+  "chunk_id": 1041,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 54,
+  "chunk_index": 0,
+  "text": "3.3.2 轮转调度算法\n1. 时间片轮转法\n基本原理 所有就绪进程按先来先服务(FCFS)的原则排成一个队列，每次调度时，把CPU分配给队首进程，并令其执行一个时间片后停止执行，进行进程调度(例子)\n时间片大小的确定\n对响应时间的要求\n就绪队列中进程的数目\n系统的处理能力"
+ },
+ {
+  "chunk_id": 1042,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 55,
+  "chunk_index": 0,
+  "text": "2. 多级反馈队列调度算法\n时间片轮转算法和优先级算法的综合和发展\n算法的原理(图3-4)\n设置多个就绪队列，并为各个队列赋予不同的优先级。第一个队列最高，第二队列次之，其余优先权逐个降低。\n各队列中执行时间片的大小各不相同，优先权愈高的队列，每个进程的执行时间片就愈小。\n新进程进入第一队列的末尾，按FCFS调度，未完成放入下一队列\n当第一队列空闲时，才调度第二队列，…"
+ },
+ {
+  "chunk_id": 1043,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 56,
+  "chunk_index": 0,
+  "text": "3. 多级反馈队列调度算法的性能\n该算法有较好的性能，能很好地满足各种类型用户的需要。\n(1) 终端型作业用户。作业大多属于交互型作业，通常较小，系统只要能使这些作业在第一队列所规定的时间片内完成，便可使终端型作业用户都感到满意。\n(2)短批处理作业用户。对很短的批处理型作业，像终端型作业一样。对稍长的作业，也只需在第二队列和第三队列各执行一个时间片即可完成，其周转时间仍然较短。\n(3)长批处理作业用户。对于长作业，它将依次在第1，2，…，n个队列中运行，然后再按轮转方式运行，用户不必担心其作业长期得不到处理。"
+ },
+ {
+  "chunk_id": 1044,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 57,
+  "chunk_index": 0,
+  "text": "3.4 实时调度\n3.4.1 实现实时调度的基本条件\n3.4.2 实时调度算法的分类\n3.4.3 常用的几种实时调度算法"
+ },
+ {
+  "chunk_id": 1045,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 58,
+  "chunk_index": 0,
+  "text": "3.4.1 实现实时调度的基本条件\n1. 提供必要的调度信息\n2. 系统处理能力强\n3. 采用抢占式调度机制\n4. 具有快速切换机制"
+ },
+ {
+  "chunk_id": 1046,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 59,
+  "chunk_index": 0,
+  "text": "条件1. 提供必要的调度信息\n就绪时间：成为就绪状态的起始时间，周期任务是事先预知的一串时间序列，而非周期任务也可能是预知的\n开始截止时间和完成截止时间\n处理时间：任务从开始执行直至完成所需的时间\n资源要求：任务执行时所需的一组资源\n优先级: 赋予“绝对”优先级/“相对”优先级"
+ },
+ {
+  "chunk_id": 1047,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 60,
+  "chunk_index": 0,
+  "text": "条件2. 系统处理能力强\n在实时系统中，通常都有多个实时任务。需要强大的处理能力，否则忙不过来，某些任务难及时处理，导致发生难以预料的后果。\n假定系统有m个周期性的硬实时任务，它们的处理时间表示为Ci，周期时间表示为Pi，则单处理机情况下，必须满足下面的限制条件,系统才是可调度的："
+ },
+ {
+  "chunk_id": 1048,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 61,
+  "chunk_index": 0,
+  "text": "假如系统中有6个硬实时任务，它们的周期时间都是 50 ms，而每次的处理时间为 10 ms，则此时是不能满足上式的，因而系统是不可调度的。\nStraightforward ways out：\n① （自己做）单处理机系统，增强处理能力，减少对每一个任务的处理时间；\n② （找人帮忙）采用多处理机系统。假定系统中的处理机数为N，则应将上述的限制条件改为："
+ },
+ {
+  "chunk_id": 1049,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 62,
+  "chunk_index": 0,
+  "text": "硬实时任务(差一点，都要发生灾难的）的实时系统中，必须采用抢占机制，以满足硬实时任务对截止时间的要求。\n条件3. 采用抢占式调度机制"
+ },
+ {
+  "chunk_id": 1050,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 63,
+  "chunk_index": 0,
+  "text": "对于一些小型实时系统，如能预知任务的开始截止时间，则可采用非抢占调度机制（简化任务调度时所花费的系统开销）"
+ },
+ {
+  "chunk_id": 1051,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 64,
+  "chunk_index": 0,
+  "text": "为保证及时运行，实时系统应具有快速切换机制，以保证能进行任务的快速切换。有两方面能力：\n条件4. 具有快速切换机制\n对外部中断的快速响应能力\n为使在紧迫事件的请求能及时响应，要求系统具有快速硬件中断机构，还应使禁止中断的时间间隔尽量短，以免耽误时机(紧迫任务)。\n快速的任务分派能力\n为提高分派程序进行任务切换的速度，系统中的每个运行功能单位适当地小，以减少任务切换的时间开销。"
+ },
+ {
+  "chunk_id": 1052,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 65,
+  "chunk_index": 0,
+  "text": "3.4.2 实时调度算法的分类\n任务性质：硬实时调度算法和软实时调度算法\n调度方式：非抢占调度算法和抢占调度算法\n调度时间：静态调度算法和动态调度算法\n多处理机环境：集中式调度和分布式调度算法\n1. 非抢占式调度算法\n非抢占式轮转调度算法\n非抢占式优先调度算法。\n2. 抢占式调度算法\n基于时钟中断的抢占式优先权调度算法\n立即抢占的优先权调度算法"
+ },
+ {
+  "chunk_id": 1053,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 66,
+  "chunk_index": 0,
+  "text": "1. 非抢占式调度算法\n非抢占式轮转调度算法\n常用于工业生产的群控系统中，由一台计算机控制若干个相同的对象，为每一个被控对象建立一个实时任务，并将它们排成一个轮转队列。\n非抢占式优先调度算法\n实时系统中，要求较严格的任务赋予较高的优先级，并放在就绪队列的队首，等待当前任务自我终止或运行完成后，才能被调度执行。"
+ },
+ {
+  "chunk_id": 1054,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 67,
+  "chunk_index": 0,
+  "text": "Example of RR with Time Quantum = 20\nProcess\tBurst Time\nP1\t53\nP2 17\nP3\t68\nP4 24\nThe Gantt chart is:\n\nTypically, higher average turnaround than SJF, but better response\n非抢占式轮转调度算法"
+ },
+ {
+  "chunk_id": 1055,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 68,
+  "chunk_index": 0,
+  "text": "图3-6 q=1和q=4时进程的周转时间"
+ },
+ {
+  "chunk_id": 1056,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 69,
+  "chunk_index": 0,
+  "text": "2. 抢占式调度算法\n在要求较严格的实时系统中(响应时间为数十毫秒以下），采用抢占式优先权调度算法。根据抢占发生时间的不同而进一步分成2种调度算法：\n基于时钟中断的抢占式优先权调度算法\n立即抢占的优先权调度算法"
+ },
+ {
+  "chunk_id": 1057,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 70,
+  "chunk_index": 0,
+  "text": "时钟周期\n时钟周期，也称为振荡周期，定义为时钟脉冲的倒数，是计算机中最基本的、最小的时间单位。\n一个时钟周期内，CPU仅完成一个最基本的动作。"
+ },
+ {
+  "chunk_id": 1058,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 71,
+  "chunk_index": 0,
+  "text": "时间\n一昼夜＝30须臾＝12000弹指＝240000瞬间＝4800000刹那\n“瞬间”＝0.36秒 “刹那”＝0.018秒"
+ },
+ {
+  "chunk_id": 1059,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 72,
+  "chunk_index": 0,
+  "text": "HZ （赫兹） 1Hz：一秒钟完成一次\n全名：海因里希·鲁道夫·赫兹，1857~1894\nQueston： 人类心脏的频率是多少HZ？"
+ },
+ {
+  "chunk_id": 1060,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 73,
+  "chunk_index": 0,
+  "text": "基于时钟中断的抢占式优先权调度算法\n某实时任务到达后，如果其优先级高于当前任务的优先级，这时并不立即抢占当前任务的处理机，而是等到时钟中断到来时，调度程序才剥夺当前任务的执行，将处理机分配给新到的高优先权任务。\n立即抢占的优先权调度算法\n要求操作系统具有快速响应外部事件中断的能力。一旦出现外部中断，只要当前任务未处于临界区， 便立即剥夺当前任务的执行，重分配处理机。这种算法能获得非常快的响应，可把调度延迟降低到几毫秒至100微秒，甚至更低。\n2种调度算法："
+ },
+ {
+  "chunk_id": 1061,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 74,
+  "chunk_index": 0,
+  "text": "图3-5 实时进程调度四种情况"
+ },
+ {
+  "chunk_id": 1062,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 75,
+  "chunk_index": 0,
+  "text": "3.4.3 常用的几种实时调度算法\n1. 最早截止时间优先(EDF, Earliest Deadline First)算法\n非抢占式调度方式用于非周期实时任务\n抢占式调度方式用于周期实时任务\n2. 最低松弛度优先 (LLF,Least Laxity First)算法\nP53\nP53"
+ },
+ {
+  "chunk_id": 1063,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 76,
+  "chunk_index": 0,
+  "text": "1. 最早截止时间优先(EDF, Earliest Deadline First)算法\n根据任务的开始截止时间来确定任务的优先级\n系统保持一个实时任务就绪队列，队列按任务截止时间的早晚排序\n既可用于抢占式调度，也可用于非抢占式调度\nP53"
+ },
+ {
+  "chunk_id": 1064,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 77,
+  "chunk_index": 0,
+  "text": "(1) 非抢占式调度方式用于非周期实时任务\n4个非周期任务先后到达。先调度任务1，在任务1执行期间，任务2、3先后到达。\n任务3的开始截止时间早于任务2，故在任务1后将调度任务3。\n又到达的作业4，其开始截止时间仍早于任务2，故在任务3执行完后，系统又调度任务4执行，最后才调度任务2执行。"
+ },
+ {
+  "chunk_id": 1065,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 78,
+  "chunk_index": 0,
+  "text": "(2) 抢占式调度方式用于周期实时任务\n两个周期性任务，任务A的周期时间为20 ms，每个周期的处理时间为10 ms；任务B的周期时间为50 ms，每个周期的处理时间为25 ms。\n任务A的到达时间为0、20、40、…；最后期限为20、40、60、…；\n任务B的到达时间为0、50、100、…；最后期限为50、100、150、…。\n图3-10的第一行示出了两个任务的到达时间、最后期限和执行时间图。"
+ },
+ {
+  "chunk_id": 1066,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 79,
+  "chunk_index": 0,
+  "text": "图3-7 最早截止时间优先算法用于抢占调度方式之例"
+ },
+ {
+  "chunk_id": 1067,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 80,
+  "chunk_index": 0,
+  "text": "2. 最低松弛度优先 (LLF,Least Laxity First)算法\n根据任务紧急/松弛的程度,来确定任务的优先级\n任务的紧急程度愈高，赋予的优先级就愈高，以便优先执行。\n算法主要用于可抢占调度方式中。\nP54"
+ },
+ {
+  "chunk_id": 1068,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 81,
+  "chunk_index": 0,
+  "text": "例子：周期性实时任务A和B：\n任务A：每20ms执行一次，执行时间为10ms；\n任务B：每50ms执行一次，执行时间为25ms。\n任务A和B每次必须完成的时间分别为：A1、A2、A3、…和B1、B2、B3、…。\n为保证不遗漏任何一次截止时间，应采用最低松弛度优先的抢占调度策略。"
+ },
+ {
+  "chunk_id": 1069,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 82,
+  "chunk_index": 0,
+  "text": "LLF算法"
+ },
+ {
+  "chunk_id": 1070,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 83,
+  "chunk_index": 0,
+  "text": "LLF算法\n每隔多少时间查看一次？"
+ },
+ {
+  "chunk_id": 1071,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 84,
+  "chunk_index": 0,
+  "text": "LLF算法"
+ },
+ {
+  "chunk_id": 1072,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 85,
+  "chunk_index": 0,
+  "text": "3.5 死锁的原因和必要条件\n1. 产生死锁的原因\n2. 产生死锁的必要条件\n3. 处理死锁的基本方法\n死锁概念的提出\n1965年，Dijkstra研究银行家算法时提出\n死锁（Deadlock）\n多个进程在运行过程中，因争夺资源而造成的 一种僵局，若无外力作用，它们都将无法推进下去。"
+ },
+ {
+  "chunk_id": 1073,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 86,
+  "chunk_index": 0,
+  "text": "Resource-Allocation Graph\nProcess\n\nResource Type with 4 instances\n\nPi requests instance of Rj\n\nPi is holding an instance of Rj"
+ },
+ {
+  "chunk_id": 1074,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 87,
+  "chunk_index": 0,
+  "text": "1 产生死锁的原因\n产生死锁的原因可归结为如下两点：\n1、竞争资源\n当供多个进程共享的资源（如打印机、公用队列等）数目不足时，会引起诸进程对资源的竞争而产生死锁。\n2、进程间推进顺序非法\n进程在运行过程中，请求和释放资源的顺序不当。"
+ },
+ {
+  "chunk_id": 1075,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 88,
+  "chunk_index": 0,
+  "text": "1). 竞争资源引起死锁\n系统中的资源分成两类\n可剥夺性资源：指进程在获得这类资源后，该资源可以再被其他进程或系统剥夺(CPU、RAM等)；\n不可剥夺性资源：资源分配给某进程后，再不能强行收回，只能在进程用完后自行释放(打印机、磁带机等)\n竞争非剥夺性资源(图3-13)\n系统中配备的非剥夺性资源的数量不能满足诸进程运行的需要时，会使进程因争夺资源而陷入僵局。\n竞争临时性资源(图3-14 ）\n由一个进程产生，被另一个进程使用一短暂时间后便无用的资源，它也可能引起死锁。"
+ },
+ {
+  "chunk_id": 1076,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 89,
+  "chunk_index": 0,
+  "text": "2). 进程推进顺序不当引起死锁（图3-14）\n由于进程在运行中具有异步性特征，就可能使P1和P2两个进程按下述两种顺序向前推进。\n进程推进顺序合法——不会导致死锁\nP1：Request(R1)；Request(R2)；Releast(R1)；Release(R2)；\nP2：Request(R2)；Request(R1)；Release(R2)；Release(R1)；\n进程推进顺序非法——可能会导致死锁\n并发进程P1和P2按曲线④的顺序推进，将进入不安全区D内。此时P1保持资源R1，P2保持资源R2，系统处于不安全状态。因为这时两进程再向前推进，便可能发生死锁。"
+ },
+ {
+  "chunk_id": 1077,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 90,
+  "chunk_index": 0,
+  "text": "Examples of a Resource Allocation Graph:"
+ },
+ {
+  "chunk_id": 1078,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 91,
+  "chunk_index": 0,
+  "text": "Resource Allocation Graph With A Deadlock"
+ },
+ {
+  "chunk_id": 1079,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 92,
+  "chunk_index": 0,
+  "text": "Resource Allocation Graph With A Cycle But No Deadlock"
+ },
+ {
+  "chunk_id": 1080,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 93,
+  "chunk_index": 0,
+  "text": "产生死锁的四个必要条件\n1、互斥条件 （只能一人使用）\n进程对所分配到的资源进行排它性使用，即在一段时间内某资源只由一个进程占用。\n2、请求和保持条件 （兜里攒着一个，又要求另一个）\n进程已经保持了至少一个资源，但又提出了新的资源请求，而该资源又已被其它进程占有，此时请求进程阻塞，但又对自己已获得的其它资源保持不放。\n3、不剥夺条件 （占着，不给）\n进程已获得的资源，在未使用完之前，不能被剥夺，只能在使用完时由自己释放。\n4、环路等待条件 （自己不释放，抢对方的）\n发生死锁时，必然存在一个进程——资源的环形链。\nP58"
+ },
+ {
+  "chunk_id": 1081,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 94,
+  "chunk_index": 0,
+  "text": "处理死锁的基本方法\n预防死锁\n通过设置某些限定条件，破坏导致死锁的四个必要条件之一或几个，来预防死锁发生。\n避免死锁\n通过某方法防止系统进入不安全状态\n检测死锁\n允许发生死锁，通过措施清除。\n解除死锁\n与检测死锁配套的措施。\nP108"
+ },
+ {
+  "chunk_id": 1082,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 95,
+  "chunk_index": 0,
+  "text": "3.6 预防死锁的方法\n1. 破坏“请求和保持”条件\n2. 破坏“不可抢占”条件\n3. 破坏“循环等待”条件\n在系统设计时确定资源分配算法，保证不发生死锁。具体的做法是破坏产生死锁的四个必要条件之一。\n“互斥条件”——由资源的性质决定。"
+ },
+ {
+  "chunk_id": 1083,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 96,
+  "chunk_index": 0,
+  "text": "1. 摒弃“请求和保持条件”条件\n所有进程在开始运行前，都必须一次性地申请整个运行过程所需的全部资源。\n简单易实现，安全性高；资源浪费, 进程延迟运行\n若系统有足够的资源，则把需要的所有资源分配给该进程，这样，进程在整个运行期间便不会再提出资源要求，从而摒弃了请求条件。\n分配资源时，只要有一种资源不能满足某进程的要求，也不进行分配，而让进程等待。\n由于进程等待期间，并未占有任何资源，也就摒弃了保持条件，从而避免死锁发生。"
+ },
+ {
+  "chunk_id": 1084,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 97,
+  "chunk_index": 0,
+  "text": "2. 摒弃“不剥夺”条件\n进程有新的资源请求时，如果得不到满足，要先释放原先占有的资源，待以后重新申请。\n等价于“被剥夺”。\n实现比较复杂，系统代价很高。\n例如:\n进程在运行过程中已用打印机输出信息，但中途又因申请另一资源未果而被迫暂停运行并释放打印机，后来系统又把打印机分配给其它进程使用。当进程再次恢复运行并再次获得打印机继续打印时，这前后两次打印输出的数据并不连续，即打印输出的信息其中间有一段是另一进程的。"
+ },
+ {
+  "chunk_id": 1085,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 98,
+  "chunk_index": 0,
+  "text": "3. 摒弃“环路等待”条件\n系统资源按类型线性排序，并赋予不同的序号。例如：输入机序号为1，打印机为2，磁带机为3，磁盘为4\n资源请求必须严格按照资源序号递增的次序提出。这样，在资源分配图中，不可能再出现环路，因而摒弃了“环路等待”条件。\n特性\n各类资源所分配的序号必须相对稳定，这限制了新类型设备的增加。\n进程使用各类资源的顺序与系统规定的顺序不同，可造成对资源的浪费。\n限制用户简单、自主地编程。"
+ },
+ {
+  "chunk_id": 1086,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 99,
+  "chunk_index": 0,
+  "text": "3.7 系统的安全状态\n基本思想：让系统处于安全状态\n1. 安全状态（安全序列）\n2. 安全状态的例子\n3. 由安全状态向不安全状态的转换\n允许进程动态地申请资源，一次申请一部分资源。\n系统在进行资源分配之前，先计算资源分配的安全性。\n若分配不会导致系统进入不安全状态，便将资源分配给进程；否则，进程必须等待。\n3.7 避免死锁"
+ },
+ {
+  "chunk_id": 1087,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 100,
+  "chunk_index": 0,
+  "text": "1. 安全状态（ Safe State）\n安全状态(Safe State)：指系统能按某种进程顺序 (P1，P2，…，Pn) (称〈P1，P2，…，Pn〉序列为安全序列)，为每个进程Pi分配其所需资源，直至满足每个进程对资源的最大需求，使每个进程都可顺利地完成。如果系统无法找到这样一个安全序列，则称系统处于不安全状态\n安全状态一定是没有死锁发生，不安全状态是有可能进入死锁状态。\n因此，避免死锁的实质在于：系统在进行资源分配时，如何使系统不进入不安全状态。"
+ },
+ {
+  "chunk_id": 1088,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 101,
+  "chunk_index": 0,
+  "text": "Safe, Unsafe , Deadlock State"
+ },
+ {
+  "chunk_id": 1089,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 102,
+  "chunk_index": 0,
+  "text": "Basic Facts\nIf a system is in safe state(安全状态)  no deadlocks (死锁).\n\nIf a system is in unsafe state (不安全状态)  possibility of deadlock.\n\nAvoidance  ensure that a system will never enter an unsafe state."
+ },
+ {
+  "chunk_id": 1090,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 103,
+  "chunk_index": 0,
+  "text": "2. 安全状态的例子(3个进程，12台磁带机)\n假定系统中有三个进程P1、 P2和P3，共有12台磁带机。\n进程P1总共要求10台磁带机，P2和P3分别要求4台和9台。\n在T0时刻，进程P1、P2和P3已分别获得5台、2台和2台磁带机，尚有3台空闲未分配。"
+ },
+ {
+  "chunk_id": 1091,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 104,
+  "chunk_index": 0,
+  "text": "3. 由安全状态向不安全状态的转换\n如果不按照安全序分配资源，则系统可能会由安全状态进入不安全状态。\n例如（图） 在T0时刻以后，P3又请求1台磁带机，若此时系统把剩余3台中的2台分配给P3，则系统便进入不安全状态\n因为，此时也无法再找到一个安全序列， 例如，把其余的2台分配给P2，这样，在P2完成后只能释放出4台，既不能满足P1尚需5台的要求，也不能满足P3尚需6台的要求，致使它们都无法推进到完成，彼此都在等待对方释放资源，即陷入僵局，结果导致死锁。"
+ },
+ {
+  "chunk_id": 1092,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 106,
+  "chunk_index": 0,
+  "text": "A 要求贷款2000元\nB 要求贷款4000元\nC 要求贷款2000元\nD 要求贷款2000元\n3.7.2 银行家算法(Banker’s Algorithm)\n避免死锁\n创始人Dijkstra，该算法来源于银行给客户发放贷款的策略（多个贷款人，不是同时贷款）。\n银行只有4000元,\n怎运转？\n（贷款期到后，还钱）"
+ },
+ {
+  "chunk_id": 1093,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 107,
+  "chunk_index": 0,
+  "text": "1. 银行家算法中的数据结构\n2. 银行家算法\n3. 安全性算法\n4. 银行家算法实例\n3.7.2 利用银行家算法避免死锁\n银行家算法的实质，是要设法保证系统动态分配资源后仍然保持安全状态，从而避免死锁的发生。\n要求进程预先告知自己的最大资源需求，并且假设系统拥有固定的资源总量。\nP111"
+ },
+ {
+  "chunk_id": 1094,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 108,
+  "chunk_index": 0,
+  "text": "1. 银行家算法中的数据结构\n① 可用资源向量Available\n一个含有m个元素的数组，每个元素代表一类可利用的资源数目，初始值是系统中所配置的该类全部可用资源的数目，其数值随该类资源的分配和回收而动态地改变。\nAvailable[j]=K 表示系统中现有Rj类资源有K个。\n② 最大需求矩阵Max\n一个n×m的矩阵，定义了系统中n个进程中的每一个进程对m类资源的最大需求。\nMax[i,j]=k 表示进程i需要Rj类资源的最大数目为k"
+ },
+ {
+  "chunk_id": 1095,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 109,
+  "chunk_index": 0,
+  "text": "③ 分配矩阵Allocation\n一个n×m的矩阵，定义系统中每一类资源当前已分配给每一进程的资源数。\nAllocation[i,j]=k 进程i当前已分配Rj类资源的数目为k\n④ 需求矩阵Need\n一个n×m的矩阵，用以表示每一个进程尚需的各类资源数。\nNeed[i,j]=k 进程i还需Rj类资源k个\n上述三个矩阵间存在下述关系：\nNeed[i,j] = Max[i,j] - Allocation [i,j]"
+ },
+ {
+  "chunk_id": 1096,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 110,
+  "chunk_index": 0,
+  "text": "Resource-Request Algorithm for Process Pi\n（Pi进程的资源请求算法）\nRequest = request vector for process Pi. If Requesti [j] = k then process Pi wants k instances of resource type Rj.\n\n1.\tIf Requesti  Need[i, j]go to step 2. Otherwise, raise error condition, since process has exceeded its maximum claim.\n2.\tIf Requesti  Available[i, j], go to step 3. Otherwise Pi must wait, since resources are not available."
+ },
+ {
+  "chunk_id": 1098,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 111,
+  "chunk_index": 0,
+  "text": "Resource-Request Algorithm for Process Pi\n（Pi进程的资源请求算法）\nAvailable[i, j] = Available[i, j] - Requesti;\nAllocation[i, j]= Allocation[i, j]+ Requesti;\nNeed[i, j]= Need[i, j]– Requesti;\nIf safe  the resources are allocated to Pi.\nIf unsafe  Pi must wait, and the old resource-allocation state is restored."
+ },
+ {
+  "chunk_id": 1099,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 112,
+  "chunk_index": 0,
+  "text": "3．安全性算法\n安全性算法可描述如下：\n(1) 设置两个向量：\n① 工作向量Work。系统可提供给进程继续运行所需的各类资源数目，它含有m个元素，在执行安全算法开始时，Work=Available。后期，work=work + allocation\n② Finish。系统是否有足够的资源分配给进程，使之运行完成。开始时先做Finish[i]=false；当有足够资源分配给进程时，再令Finish[i]=true。"
+ },
+ {
+  "chunk_id": 1100,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 113,
+  "chunk_index": 0,
+  "text": "安全算法 (Safety Algorithm )\n1.\tLet Work and Finish be vectors of length m and n, respectively. Initialize:\nWork = Available\nFinish [i] = false for i = 1,2, …, n.\n2.\tFind an i such that both:\n(a) Finish [i] = false\n(b) Needi  Work\nIf no such i exists, go to step 4.\n3.\tWork[j]= Work[j]+Allocation[i, j]；\nFinish[i] = true\ngo to step 2.\n4.\tIf Finish [i] == true for all i, then the system is in a safe state."
+ },
+ {
+  "chunk_id": 1101,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 114,
+  "chunk_index": 0,
+  "text": "4. 银行家算法实例\n假定系统中有五个进程{P0，P1，P2，P3，P4}和三类资源{A，B，C}，各种资源的数量分别为10、5、7，在T0时刻的资源分配情况如图所示\n图3-15 T0时刻的资源分配表\nP61"
+ },
+ {
+  "chunk_id": 1102,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 115,
+  "chunk_index": 0,
+  "text": "(1) T0时刻的安全性：利用安全性算法对T0时刻的资源分配情况进行分析(见图 3-16所示)可知，在T0时刻存在着一个安全序列{P1，P3，P4，P2，P0}，故系统是安全的。\n图3-16　 T0时刻的安全序列"
+ },
+ {
+  "chunk_id": 1103,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 116,
+  "chunk_index": 0,
+  "text": "(2)  P1请求资源：P1发出请求向量Request1(1，0，2)，系统按银行家算法进行检查：\n① Request1(1，0，2)≤Need1(1，2，2)\n② Request1(1，0，2)≤Available1(3，3，2)\n③ 系统先假定可为P1分配资源，并修改Available，Allocation1和Need1向量，由此形成的资源变化情况如下图中的圆括号所示。"
+ },
+ {
+  "chunk_id": 1104,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 117,
+  "chunk_index": 0,
+  "text": "④ 再利用安全性算法检查此时系统是否安全(图3-17)\n图3-18　P1申请资源时的安全性检查"
+ },
+ {
+  "chunk_id": 1105,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 118,
+  "chunk_index": 0,
+  "text": "(3)  P4请求资源：P4发出请求向量Request4(3，3，0)，系统按银行家算法进行检查：\n① Request4(3，3，0)≤Need4(4，3，1)；\n② Request4(3，3，0)>Available(2，3，0)，让P4等待。\n(4)  P0请求资源：P0发出请求向量Requst0(0，2，0)，系统按银行家算法进行检查：\n① Request0(0，2，0)≤Need0(7，4，3)；\n② Request0(0，2，0)≤Available(2，3，0)；\n③ 系统暂时先假定可为P0分配资源，并修改有关数据，如下图所示。"
+ },
+ {
+  "chunk_id": 1106,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 119,
+  "chunk_index": 0,
+  "text": "图3-18　为P0分配资源后的有关资源数据\nP0发出请求向量Requst0(0，2，0)，"
+ },
+ {
+  "chunk_id": 1107,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 120,
+  "chunk_index": 0,
+  "text": "图3-18　为P0分配资源后的有关资源数据\n(5) 进行安全性检查：可用资源Available(2，1，0)已不能满足任何进程的需要，故系统进入不安全状态，此时系统不分配资源。\n若把P0发出的请求向量改为Request0(0，1，0)，系统是否能将资源分配给它?"
+ },
+ {
+  "chunk_id": 1108,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 121,
+  "chunk_index": 0,
+  "text": "3.8 死锁的检测和解除\n3.8.1 死锁的检测\n3.8.2 死锁的解除\n系统为进程分配资源时，如果没有采取任何限制性措施，则必须提供检测和解除死锁的手段，为此要做：\n① 保存有关资源的请求和分配信息；\n② 提供算法，利用这些信息来检测系统是\n否已进入死锁状态。\nP115"
+ },
+ {
+  "chunk_id": 1109,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 122,
+  "chunk_index": 0,
+  "text": "3.8.1 死锁的检测\n1. 资源分配图 G=(N,E)\n2. 死锁定理(资源分配图是不可完全简化)\n3. 死锁检测中的数据结构"
+ },
+ {
+  "chunk_id": 1110,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 123,
+  "chunk_index": 0,
+  "text": "1. 资源分配图 (Resource Allocation Graph)\n系统死锁可利用资源分配图来描述\n资源分配图是由一组结点N和一组边E所组成的一个对偶G=(N,E)，有下述定义：\n(1) N是一组结点，分两个互斥的子集：一组进程结点P={p1，p2，…，pn}和一组资源结点R={r1，r2，…，rn}，N=P∪R。\n(2) E是边集合。e={pi，rj}是资源请求边，由进程pi指向资源rj，表示进程pi请求一个单位的rj资源。e={rj，pi}是资源分配边，由资源rj指向进程pi，表示把一个单位的资源rj分配给进程pi。"
+ },
+ {
+  "chunk_id": 1111,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 124,
+  "chunk_index": 0,
+  "text": "可以利用把资源分配图加以简化的方法(图3-20)，来检测当系统处于S状态时是否为死锁状态。\n①在资源分配图中，找出一个既不阻塞又非独立的进程结点Pi，消去Pi所求的请求边和分配边，使之成为孤立的结点。\n② Pi释放资源后，可使其它进程获得资源而运行直至完成。\n③ 重复①，若能消去图中所有的边，使所有的进程结点都成为孤立结点，则称该图是可完全简化的；若不能使该图完全简化，则称该图是不可完全简化的。\n2. 死锁定理(资源分配图不可完全简化)"
+ },
+ {
+  "chunk_id": 1112,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 125,
+  "chunk_index": 0,
+  "text": "对于较复杂的资源分配图，可能有多个既未阻塞，又非孤立的进程结点，不同的简化顺序是否会得到不同的简化图？\n有关研究已证明：所有的简化顺序，都将得到相同的不可简化图。\n可以证明：\nS为死锁状态的充分条件是：当且仅当S状态的资源分配图是不可完全简化的。\n该充分条件被称为死锁定理"
+ },
+ {
+  "chunk_id": 1113,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 126,
+  "chunk_index": 0,
+  "text": "死锁检测中的数据结构，类似于银行家算法中的数据结构\n1、 可利用资源向量Available\n表示m类资源中每一类资源的可用数目。\n2、把不占用资源的进程(向量Allocation:=0)记入L表中(LiUL)。\n3、从进程集合中找到一个Requesti≤Work的进程, 做如下处理:\n① 将其资源分配图简化，释放出资源，增加工作向量\nWork=Work+Allocation。\n② 将它记入L表中。\n4、若不能把所有进程都记入L表中，便表明系统状态S的资源分配图是不可完全简化的（发生死锁）\n3. 死锁检测中的数据结构"
+ },
+ {
+  "chunk_id": 1114,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 127,
+  "chunk_index": 0,
+  "text": "Work:=Available;\nL={Li | Allocationi=0∩Requesti=0}\nfor all Li ∈ L do\nbegin\nfor all Requesti≤Work do\nbegin\nWork=work+Allocationi;\nLi∪L;\nend\nend\ndeadlock= ┐(L={P1，P2，……，Pm});"
+ },
+ {
+  "chunk_id": 1115,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 128,
+  "chunk_index": 0,
+  "text": "3.7.2 死锁的解除\n当发现有进程死锁时，应立即解救。常用两种方法：\n① 剥夺资源。（救活）\n从其它进程剥夺足够数量的资源给死锁进程，以解除死锁状态。\n② 撤消进程。（抛弃）\n使全部死锁进程都夭折掉；（屠杀法）\n稍微温和的方法（截肢法）：按照某种顺序逐个地撤消进程，直至有足够的资源可用，使死锁状态消除为止。"
+ },
+ {
+  "chunk_id": 1116,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 129,
+  "chunk_index": 0,
+  "text": "死锁出现时，撤消进程的策略有多种\n譬如: 为解除死锁状态所需撤消的进程数目最小；或者，撤消进程所付出的代价最小等。一种付出最小代价的方法如图所示。"
+ },
+ {
+  "chunk_id": 1117,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 130,
+  "chunk_index": 0,
+  "text": "假定在死锁状态时，有死锁进程P1，P2，…，Pk。（1)撤消进程P1，使系统状态由S→U1，付出的代价为CU1; 从S状态中撤消进程P2，使状态由S→U2，代价为CU2，….如此下去可得到状态U1，U2，…，Un。\n(2) 若系统仍处于死锁状态，则进一步撤消进程，直至解除死锁状态为止。\n这种方法为解除死锁状态可能付出的代价将是k(k-1)(k-2)…/2C。花费的代价很大，因此，这是一种很不实际的方法。"
+ },
+ {
+  "chunk_id": 1118,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 131,
+  "chunk_index": 0,
+  "text": "R(S)min = min{CUi} + min{CUj} + min{CUk} + …"
+ },
+ {
+  "chunk_id": 1119,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 132,
+  "chunk_index": 0,
+  "text": "Tu3-5\n图 3-4　多级反馈队列调度算法\nP96"
+ },
+ {
+  "chunk_id": 1120,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 138,
+  "chunk_index": 0,
+  "text": "Tu3-12\n图3-13　I/O设备共享时的死锁情况"
+ },
+ {
+  "chunk_id": 1121,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 139,
+  "chunk_index": 0,
+  "text": "Tu3-13\n图3-14　进程之间通信时的死锁"
+ },
+ {
+  "chunk_id": 1122,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 140,
+  "chunk_index": 0,
+  "text": "Tu3-14\nD"
+ },
+ {
+  "chunk_id": 1123,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 142,
+  "chunk_index": 0,
+  "text": "Tu3-20\n图3-20　资源分配图的简化"
+ },
+ {
+  "chunk_id": 1124,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 144,
+  "chunk_index": 0,
+  "text": "FCFS算法比较有利于长作业(进程)，而不利于短作业(进程)。下表列出了A、B、C、D四个作业分别到达系统的时间、要求服务的时间、开始执行的时间及各自的完成时间，并计算出各自的周转时间和带权周转时间。"
+ },
+ {
+  "chunk_id": 1125,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 145,
+  "chunk_index": 0,
+  "text": "上面是采用FCFS调度算法时的调度性能。有五个进程A、B、C、D、E，它们到达的时间分别是0、1、2、3和4，所要求的服务时间分别是4、3、5、2和4，其完成时间分别是4、7、12、14和18。周转时间 = 完成时间 - 到达时间\n带权周转时间=周转时间/CPU执行时间"
+ },
+ {
+  "chunk_id": 1126,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 146,
+  "chunk_index": 0,
+  "text": "缺点：\n① 对长作业(进程)不利：如C的周转时间由10增至16，其带权周转时间由2增至3.1。\n② 没有考虑紧迫程度\n③ 运行时间难以估计"
+ },
+ {
+  "chunk_id": 1127,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 147,
+  "chunk_index": 0,
+  "text": "时间片轮转法(Round-Robin, RR)主要用于分时系统中的进程调度。\n时间片是一个小的时间单位，通常为10～100ms数量级\n运行所需时间：A（12） B（5） C（3） D（6）\n轮转法q=1和q=4时进程运行情况\n11\n15\n19\n20\n22\n26\n12\n18\n20\n26"
+ },
+ {
+  "chunk_id": 1128,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 150,
+  "chunk_index": 0,
+  "text": "应用程序A 应用程序B 应用程序A 应用程序B\n处理机1\n处理机2\n处理机3\n处理机4\n处理机1\n处理机2\n处理机3\n处理机4\n1/2 1/2 4/5 1/5\n(a)浪费37.5% (b)浪费15%\n图3-10 两种分配处理机时间的方法"
+ },
+ {
+  "chunk_id": 1030,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 42,
+  "chunk_index": 1,
+  "text": "s than remaining time of current executing process, preempt. This scheme is know as the Shortest-Remaining-Time-First (SRTF)\nSJF is optimal – gives minimum average waiting time for a given set of processes\n2. 短作业(进程)优先调度算法(SJF/SPF)"
+ },
+ {
+  "chunk_id": 1097,
+  "document_id": 8,
+  "file": "第3章 处理机调度与死锁.pptx",
+  "page": 110,
+  "chunk_index": 1,
+  "text": "Otherwise Pi must wait, since resources are not available.\n3.\tPretend to allocate requested resources to Pi by modifying the state as follows:"
+ },
+ {
+  "chunk_id": 1135,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 1,
+  "chunk_index": 0,
+  "text": "操作系统学习指南\n本篇梳理《操作系统》课程的核心知识脉络：进程与线程、处理机调度、死锁、存储管理、文件系统。适合开学初通读，也适合期末前快速回顾。\n一、操作系统引论\n操作系统是配置在计算机硬件上的第一层软件，是对硬件系统的首次扩充。它的主要目标是：方便用户使用、提高系统资源利用率、合理组织工作流程。\n操作系统的基本特征有四个：并发、共享、虚拟、异步。其中并发和共享是最基本的特征，二者互为存在条件。\n并发：两个或多个事件在同一时间间隔内发生。\n共享：系统资源可供内存中多个并发执行的进程共同使用，分为互斥共享与同时访问。\n虚拟：通过时分复用或空分复用技术把物理实体变为逻辑上的多个对应物。\n异步：进程以不可预知的速度向前推进。\n二、进程与线程\n进程是资源分配的基本单位，是程序的一次执行过程。进程实体由程序段、相关数据段和 PCB（进程控制块）组成；PCB 是进程存在的唯一标志。"
+ },
+ {
+  "chunk_id": 1138,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 2,
+  "chunk_index": 0,
+  "text": "调度算法的评价指标包括：CPU 利用率、系统吞吐量、周转时间、带权周转时间、等待时间和响应时间。\n四、死锁\n死锁是指多个进程在运行过程中因争夺资源而造成的一种僵局，若无外力作用，它们都将无法向前推进。\n产生死锁的四个必要条件：互斥条件、请求和保持条件、不剥夺条件、环路等待条件。四个条件同时成立才可能发生死锁。\n处理死锁的基本方法包括：预防死锁（破坏四个必要条件之一）、避免死锁（银行家算法）、检测死锁（资源分配图化简）、解除死锁（剥夺资源、撤销进程、进程回退）。\n银行家算法：在每次资源分配前先做安全性检查，若分配后系统仍处于安全状态（存在一个安全序列）才真正分配，否则让进程等待。\n五、存储器管理\n存储器管理的目标是为用户提供方便、安全的内存使用环境，提高内存利用率，并支持多道程序并发执行。\n连续分配方式包括单一连续分配、固定分区分配、动态分区分配。动态分区分配算法有首次适应、最佳适应、最坏适应和邻近适应。"
+ },
+ {
+  "chunk_id": 1136,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 1,
+  "chunk_index": 1,
+  "text": "本单位，是程序的一次执行过程。进程实体由程序段、相关数据段和 PCB（进程控制块）组成；PCB 是进程存在的唯一标志。\n进程有三种基本状态：就绪态、执行态、阻塞态。就绪态是进程已获得除处理机外的所有资源，等待分配 CPU；阻塞态是进程等待某事件完成（如 I/O）而暂时无法运行。\n线程是进程内的一个执行流，是 CPU 调度的基本单位。同一进程内的线程共享该进程的地址空间和资源，但每个线程拥有独立的栈和寄存器上下文。引入线程的目的是减小程序并发执行时的时空开销。\n三、处理机调度\n处理机调度是对 CPU 进行分配的过程，可分为高级调度（作业调度）、中级调度（内存调度）和低级调度（进程调度）。\n常见调度算法：先来先服务（FCFS）、短作业优先（SJF）、优先级调度、时间片轮转（RR）、多级反馈队列。\n先来先服务：按到达顺序调度，实现简单，但对短作业不利。\n短作业优先：平均等待时间最短，但需要预知运行时间，可能导致长作业饥饿。"
+ },
+ {
+  "chunk_id": 1139,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 2,
+  "chunk_index": 1,
+  "text": "连续分配方式包括单一连续分配、固定分区分配、动态分区分配。动态分区分配算法有首次适应、最佳适应、最坏适应和邻近适应。\n分页存储管理把内存分为大小相等的页框，进程的逻辑地址空间也分为同样大小的页，通过页表实现逻辑页号到物理页框号的映射。分段存储管理按程序的逻辑关系分段，段表记录每段的基址与长度。段页式管理先分段再分页，兼顾两者优点。\n虚拟存储器：请求分页系统在需要时把页面调入内存，借助页面置换算法（OPT、FIFO、LRU、CLOCK）在内存紧张时换出页面。Belady 异常：使用 FIFO 算法时，分配的物理块增多，缺页次数反而可能增加。\n六、文件系统\n文件系统负责文件的存储、检索、更新、共享和保护。文件的逻辑结构有无结构的流式文件和有结构的记录式文件；物理结构包括连续分配、链接分配和索引分配。\n目录管理的基本要求是实现按名存取，提高检索速度，允许文件同名，提供文件共享与保护。常见目录结构有单级目录、两级目录、树形目录。"
+ },
+ {
+  "chunk_id": 1137,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 1,
+  "chunk_index": 2,
+  "text": "务：按到达顺序调度，实现简单，但对短作业不利。\n短作业优先：平均等待时间最短，但需要预知运行时间，可能导致长作业饥饿。\n时间片轮转：按时间片轮流执行，适合分时系统，时间片大小影响响应与切换开销。\n多级反馈队列：设置多个优先级队列，动态调整进程优先级，兼顾短作业与长作业。"
+ },
+ {
+  "chunk_id": 1140,
+  "document_id": 10,
+  "file": "01-操作系统学习指南.docx",
+  "page": 2,
+  "chunk_index": 2,
+  "text": "的基本要求是实现按名存取，提高检索速度，允许文件同名，提供文件共享与保护。常见目录结构有单级目录、两级目录、树形目录。\n磁盘调度算法：先来先服务（FCFS）、最短寻道时间优先（SSTF）、扫描算法（SCAN/电梯算法）、循环扫描（CSCAN）。"
+ },
+ {
+  "chunk_id": 1141,
+  "document_id": 11,
+  "file": "02-进程与线程知识速览.pdf",
+  "page": 1,
+  "chunk_index": 0,
+  "text": "知渡 · 公共资料库\n进程与线程知识速览\n从进程概念到线程模型，一页纸梳理并发执行的核心概念。\n一、为什么需要进程\n程序是存放在磁盘上的静态指令集合，只有被加载到内存、分配资源并调度执行后才成为进程。进程是程序的\n一次执行过程，是系统进行资源分配和调度的基本单位。\n引入进程的目的：使多道程序能够并发执行，提高资源利用率和系统吞吐量。\n二、进程的组成与 PCB\n进程实体由程序段、相关数据段和进程控制块（PCB）三部分组成。PCB 记录了进程标识符、处理机状态、进\n程调度信息、进程控制信息和资源清单，是进程存在的唯一标志。\n创建进程时先申请 PCB，撤销进程时最后释放 PCB。\n三、进程的五种状态\n创建态：进程正在被创建，尚未提交就绪。\n就绪态：进程已获得除处理机外的所有资源，等待分配 CPU。\n执行态：进程正在处理机上运行。\n阻塞态：进程等待某事件（如 I/O 完成）而暂时不能运行。\n终止态：进程正在从系统中消失。"
+ },
+ {
+  "chunk_id": 1143,
+  "document_id": 11,
+  "file": "02-进程与线程知识速览.pdf",
+  "page": 2,
+  "chunk_index": 0,
+  "text": "知渡 · 公共资料库\n五、线程与进程的比较\n线程是进程内的一个执行流，是处理机调度的基本单位。\n同一进程内的线程共享进程的地址空间、全局变量和文件描述符，但每个线程拥有独立的程序计数器、寄存器\n和栈。\n进程之间切换需要保存和恢复整个地址空间（页表切换），线程切换只需保存少量寄存器上下文，开销小得多\n。\n引入线程后，进程不再是调度的基本单位，而成为资源分配的基本单位。\n六、线程的实现方式\n用户级线程：线程管理完全在用户空间完成，内核看不到线程，线程切换不需要陷入内核，但一个线程阻塞会\n导致整个进程阻塞。\n内核级线程：线程的创建、调度和管理由内核完成，多个线程可以在多处理机上并行执行，但切换需要内核态\n介入。\n组合方式：将用户级线程映射到内核级线程上，兼顾两者优点。\n七、进程通信 IPC\n共享存储：在内存中开辟一块共享区，进程通过读写共享区交换数据，速度快，需要自行处理同步互斥。\n消息传递：以消息为单位在进程间传递数据，分为直接通信（点到点）和间接通信（通过信箱）。"
+ },
+ {
+  "chunk_id": 1142,
+  "document_id": 11,
+  "file": "02-进程与线程知识速览.pdf",
+  "page": 1,
+  "chunk_index": 1,
+  "text": "态：进程正在处理机上运行。\n阻塞态：进程等待某事件（如 I/O 完成）而暂时不能运行。\n终止态：进程正在从系统中消失。\n转换：就绪→执行（调度）；执行→就绪（时间片用完）；执行→阻塞（等待事件）；阻塞→就绪（事件完成\n）。注意阻塞态不能直接转为执行态。\n四、进程控制块与进程队列\n就绪队列：所有就绪进程按一定策略排成的队列。\n阻塞队列：按阻塞原因可以设置多个阻塞队列（如等待磁盘 I/O、等待打印机等）。\n进程调度就是从就绪队列中选一个进程分配处理机。\n第 1 页"
+ },
+ {
+  "chunk_id": 1144,
+  "document_id": 11,
+  "file": "02-进程与线程知识速览.pdf",
+  "page": 2,
+  "chunk_index": 1,
+  "text": "速度快，需要自行处理同步互斥。\n消息传递：以消息为单位在进程间传递数据，分为直接通信（点到点）和间接通信（通过信箱）。\n管道通信：管道是一块共享的环形缓冲区，写进程写入、读进程读出，半双工，数据读出后即消失。\n第 2 页"
+ },
+ {
+  "chunk_id": 1145,
+  "document_id": 12,
+  "file": "03-死锁与银行家算法经典题解.pdf",
+  "page": 1,
+  "chunk_index": 0,
+  "text": "知渡 · 公共资料库\n死锁与银行家算法经典题解\n四个必要条件、死锁预防与避免、银行家算法安全性检查的典型考法与解题步骤。\n一、死锁的定义与四个必要条件\n死锁：多个进程在运行过程中因争夺资源而造成的一种僵局，若无外力作用，它们都将无法向前推进。\n必要条件 1 互斥条件：进程对所分配的资源进行排他性使用，即在一段时间内某资源仅为一个进程所占有。\n必要条件 2 请求和保持条件：进程已经保持了至少一个资源，但又提出了新的资源请求，而该资源已被其他\n进程占有，此时请求进程阻塞，但又对自己已获得的资源保持不放。\n必要条件 3 不剥夺条件：进程已获得的资源，在未使用完之前，不能被剥夺，只能在使用完时由自己释放。\n必要条件 4 环路等待条件：在发生死锁时，必然存在一个进程—资源的环形等待链。\n四个条件同时成立才可能发生死锁；破坏其中任何一个条件，死锁就不会发生。\n二、处理死锁的基本方法\n预防死锁：破坏四个必要条件之一（互斥条件通常不能破坏）。例如破坏请求和保持条件可采用静态分配；破"
+ },
+ {
+  "chunk_id": 1147,
+  "document_id": 12,
+  "file": "03-死锁与银行家算法经典题解.pdf",
+  "page": 2,
+  "chunk_index": 0,
+  "text": "知渡 · 公共资料库\n四、银行家算法步骤\n设 Request_i 是进程 i 的请求向量。\n步骤 1：若 Request_i[j] > Need[i][j]，则报错，因为请求量已超过其最大需求。\n步骤 2：若 Request_i[j] > Available[j]，则进程 i 必须等待，当前资源不足。\n步骤 3：系统试探性地把资源分配给进程 i，修改 Available、Allocation、Need 三个数据结构。\n步骤 4：执行安全性算法。若找到一个安全序列，则正式分配；否则撤销本次试探分配，恢复原状态，让进程\ni 等待。\n五、安全性算法\n设置工作向量 Work = Available，Finish[i] = false。\n从进程集合中找一个满足 Finish[i] = false 且 Need[i][j] <= Work[j] 的进程 i。\n若找到，令 Work[j] = Work[j] + Allocation[i][j]，Finish[i] = true，重复上述步骤。"
+ },
+ {
+  "chunk_id": 1146,
+  "document_id": 12,
+  "file": "03-死锁与银行家算法经典题解.pdf",
+  "page": 1,
+  "chunk_index": 1,
+  "text": "、处理死锁的基本方法\n预防死锁：破坏四个必要条件之一（互斥条件通常不能破坏）。例如破坏请求和保持条件可采用静态分配；破\n坏不剥夺条件可剥夺进程资源；破坏环路等待条件可采用资源有序分配法。\n避免死锁：在资源分配前进行安全性检查，若分配后系统仍处于安全状态才分配。代表算法是银行家算法。\n检测死锁：允许死锁发生，但提供检测机制。可用资源分配图化简法，化简后若仍有边不能消去则存在死锁。\n解除死锁：剥夺资源、撤销进程、进程回退。代价最小的原则是撤销代价最小的进程或剥夺最少量的资源。\n三、银行家算法的数据结构\nAvailable[j]：系统目前可用的第 j 类资源数量。\nMax[i][j]：进程 i 对第 j 类资源的最大需求。\nAllocation[i][j]：进程 i 已分配到的第 j 类资源数量。\nNeed[i][j] = Max[i][j] - Allocation[i][j]：进程 i 还需要第 j 类资源的数量。\n第 1 页"
+ },
+ {
+  "chunk_id": 1148,
+  "document_id": 12,
+  "file": "03-死锁与银行家算法经典题解.pdf",
+  "page": 2,
+  "chunk_index": 1,
+  "text": "rk[j] = Work[j] + Allocation[i][j]，Finish[i] = true，重复上述步骤。\n若所有 Finish[i] 都为 true，则系统处于安全状态，否则不安全。\n六、经典例题\n例：系统有 3 类资源 A、B、C，可用资源为 (3,3,2)，5 个进程 P0~P4 的 Max 与 Allocation 已知。问系\n统是否安全？\n解：先算 Need 矩阵，然后令 Work=(3,3,2)，依次找可满足的进程。例如 P1 的 Need=(1,2,2)<=Work，P1\n完成后释放资源，Work 变为 (5,3,2)；再找 P3 的 Need=(0,1,1)，完成后 Work=(7,4,3)；再 P4、P0、P2\n均可完成。得到安全序列 <P1,P3,P4,P0,P2>，系统安全。\n注意：安全序列可能不唯一，只要存在一个即可判定安全。\n七、资源分配图化简\n资源分配图中的边：进程→资源表示请求，资源→进程表示分配。"
+ },
+ {
+  "chunk_id": 1149,
+  "document_id": 12,
+  "file": "03-死锁与银行家算法经典题解.pdf",
+  "page": 2,
+  "chunk_index": 2,
+  "text": "可能不唯一，只要存在一个即可判定安全。\n七、资源分配图化简\n资源分配图中的边：进程→资源表示请求，资源→进程表示分配。\n化简过程：找一个既不阻塞又非孤立的进程，去掉它的所有请求边和分配边，使之成为孤立点；重复直到不能\n化简。\n若最终图中所有进程都成为孤立点，则没有死锁；否则存在死锁。\n第 2 页"
+ },
+ {
+  "chunk_id": 1150,
+  "document_id": 13,
+  "file": "04-期末复习自测题.docx",
+  "page": 1,
+  "chunk_index": 0,
+  "text": "期末复习自测题（含答案）\n覆盖进程、调度、死锁、存储管理、文件系统五个章节的典型考点。先自己作答，再看每题下方的答案与解析。\n1. 简述进程与线程的区别。\n答案：进程是资源分配的基本单位，线程是 CPU 调度的基本单位。同一进程内的线程共享该进程的地址空间与资源，但各自拥有独立的栈和寄存器上下文；线程切换的开销小于进程切换。\n2. 进程有哪三种基本状态？写出它们之间的转换关系。\n答案：就绪态、执行态、阻塞态。就绪→执行：被调度选中；执行→就绪：时间片用完或被抢占；执行→阻塞：等待 I/O 或事件；阻塞→就绪：等待的事件完成。阻塞态不能直接转为执行态。\n3. 产生死锁的四个必要条件是什么？\n答案：互斥条件、请求和保持条件、不剥夺条件、环路等待条件。四个条件同时成立才可能发生死锁。\n4. 简述银行家算法的主要步骤。"
+ },
+ {
+  "chunk_id": 1153,
+  "document_id": 13,
+  "file": "04-期末复习自测题.docx",
+  "page": 2,
+  "chunk_index": 0,
+  "text": "8. 文件系统的物理结构有哪几种分配方式？\n答案：连续分配、链接分配（隐式链接、显式链接 FAT）、索引分配（单级索引、多级索引、混合索引）。连续分配支持随机访问但易产生外部碎片；链接分配无外部碎片但只适合顺序访问；索引分配支持随机访问，索引表占用空间。\n9. 磁盘调度算法 SSTF 与 SCAN 的区别是什么？\n答案：SSTF（最短寻道时间优先）每次选择离当前磁头最近的请求，平均寻道时间短但可能导致远处请求饥饿；SCAN（电梯算法）磁头沿一个方向移动并服务沿途请求，到达端点后反向，避免饥饿但响应时间不如 SSTF 稳定。\n10. 多级反馈队列调度算法的基本思想是什么？\n答案：设置多个优先级不同的就绪队列，新进程先进入最高优先级队列；每个队列时间片大小不同，低优先级队列时间片更长。进程用完时间片未完成则降入下一级队列；只有高优先级队列为空时才调度低优先级队列，兼顾短作业与长作业。"
+ },
+ {
+  "chunk_id": 1151,
+  "document_id": 13,
+  "file": "04-期末复习自测题.docx",
+  "page": 1,
+  "chunk_index": 1,
+  "text": "互斥条件、请求和保持条件、不剥夺条件、环路等待条件。四个条件同时成立才可能发生死锁。\n4. 简述银行家算法的主要步骤。\n答案：① 检查进程的请求是否超过其最大需求与当前可用资源；② 试分配资源，修改 Available、Allocation、Need；③ 执行安全性检查，若存在安全序列则正式分配，否则撤销试分配，进程等待。\n5. 分页与分段的主要区别是什么？\n答案：分页是信息的物理单位，页面大小固定，由系统划分，对用户透明；分段是信息的逻辑单位，长度由程序逻辑决定，对用户可见。分页的地址空间是一维的，分段的地址空间是二维的。\n6. 什么是虚拟存储器？实现虚拟存储器需要哪些条件？\n答案：虚拟存储器是指具有请求调入功能和置换功能，能从逻辑上对内存容量加以扩充的一种存储器系统。需要：① 一定容量的内存和外存；② 地址变换机构；③ 页面/段置换算法。\n7. 页面置换算法 OPT、FIFO、LRU 各有什么特点？"
+ },
+ {
+  "chunk_id": 1152,
+  "document_id": 13,
+  "file": "04-期末复习自测题.docx",
+  "page": 1,
+  "chunk_index": 2,
+  "text": "量的内存和外存；② 地址变换机构；③ 页面/段置换算法。\n7. 页面置换算法 OPT、FIFO、LRU 各有什么特点？\n答案：OPT（最佳置换）选择以后永不使用或在最长时间内不再访问的页面，缺页率最低但无法实现；FIFO 选择最早进入内存的页面，实现简单，可能出现 Belady 异常；LRU（最近最久未使用）选择最近最长时间未被访问的页面，性能接近 OPT。"
+ }
+]

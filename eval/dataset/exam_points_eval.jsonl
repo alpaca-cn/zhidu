@@ -1,0 +1,20 @@
+{"id": "G01", "name": "处理机调度三层次（高级/中级/低级）", "match_keywords": ["处理机调度的层次", "高级调度", "低级调度", "中级调度"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G02", "name": "作业、作业步与作业控制块 JCB", "match_keywords": ["作业控制块", "JCB", "作业和作业步", "作业进入系统时"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G03", "name": "低级调度（进程调度）的主要功能", "match_keywords": ["低级调度的主要功能"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G04", "name": "进程调度方式：非抢占 / 抢占", "match_keywords": ["非抢占方式", "抢占方式", "非抢占式"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G05", "name": "调度算法的目标与评价指标", "match_keywords": ["调度算法的目标", "周转时间", "调度算法的性能"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G06", "name": "先来先服务 FCFS", "match_keywords": ["FCFS"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G07", "name": "短作业 / 短进程优先 SJF / SPF", "match_keywords": ["短作业优先", "短进程优先", "SPF", "SJF"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G08", "name": "优先权调度（静态 / 动态优先权）", "match_keywords": ["优先权优先调度算法", "静态优先权", "动态优先权"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G09", "name": "高响应比优先调度算法", "match_keywords": ["高响应比"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G10", "name": "时间片轮转调度", "match_keywords": ["轮转调度", "时间片"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G11", "name": "多级反馈队列调度", "match_keywords": ["多级反馈队列"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G12", "name": "实时调度基本条件与分类", "match_keywords": ["实时调度", "硬实时", "软实时"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G13", "name": "最早截止时间优先 EDF", "match_keywords": ["最早截止时间优先", "EDF"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G14", "name": "最低松弛度优先 LLF", "match_keywords": ["最低松弛度优先", "LLF"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G15", "name": "死锁原因与四个必要条件", "match_keywords": ["四个必要条件", "死锁的原因", "死锁的基本方法"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G16", "name": "预防死锁（破坏必要条件）", "match_keywords": ["预防死锁"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G17", "name": "安全状态与安全序列", "match_keywords": ["安全状态", "安全序列", "T0时刻的安全性"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G18", "name": "银行家算法数据结构", "match_keywords": ["银行家算法", "Allocation", "Available", "Need"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G19", "name": "安全性算法", "match_keywords": ["安全性算法"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}
+{"id": "G20", "name": "死锁检测 / 资源分配图化简", "match_keywords": ["死锁的检测", "资源分配图", "化简"], "corpus": "第3章 处理机调度与死锁.pptx", "label_type": "粗粒度关键词覆盖（人工抽检核对）"}

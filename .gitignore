@@ -1,4 +1,4 @@
-﻿# ---- 系统 / 编辑器 ----
+# ---- 系统 / 编辑器 ----
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -118,3 +118,7 @@ temp/
 deploy/.env
 deploy/vectors.sql
 deploy/*.sql
+
+# ---- 评测临时文件（本地 token / 运行日志）----
+eval/.tmp/
+eval/results/qa_eval_run.log
