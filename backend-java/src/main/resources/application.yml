@@ -46,6 +46,20 @@ spring:
       max-file-size: 100MB
       max-request-size: 120MB
 
+# ---- 微信支付 Native（复用 PaiSmart 的 wechatpay-java 0.2.17 接入；默认关闭走演示支付）----
+# 启用真实支付需要公网 HTTPS 回调域名 + 微信支付商户凭证；详见 docs/微信支付接入说明.md
+wx:
+  pay:
+    enable: ${WX_PAY_ENABLE:false}
+    app-id: ${WX_PAY_APP_ID:}
+    merchant-id: ${WX_PAY_MERCHANT_ID:}
+    # 文件路径（容器内 /app/cert/apiclient_key.pem）/ PEM 文本 / Base64
+    private-key: ${WX_PAY_PRIVATE_KEY:}
+    merchant-serial-number: ${WX_PAY_MERCHANT_SERIAL_NUMBER:}
+    api-v3-key: ${WX_PAY_API_V3_KEY:}
+    pay-notify-url: ${WX_PAY_NOTIFY_URL:}
+    refund-notify-url: ${WX_PAY_REFUND_NOTIFY_URL:}
+
 # ---- 本地文件与分片上传 ----
 zhidu:
   storage:

@@ -17,6 +17,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *   <li>{@code /api/v1/health} {@code /api/v1/ping}：探针，部署脚本和监控要能打</li>
  *   <li>{@code /api/v1/auth/register} {@code /api/v1/auth/login}：登录前当然没有 token</li>
  *   <li>{@code /api/v1/auth/captcha}：登录页还没拿到 token 就要先取验证码</li>
+ *   <li>{@code /api/v1/account/wechat/pay-callback}：微信支付服务器回调，不带知渡 JWT；
+ *       安全由微信支付签名验签 + 商户/AppID/金额校验保证（见 AccountController）</li>
  *   <li>{@code /internal/v1/**}：Python Agent 调用，走 X-Internal-Token 自校验</li>
  *   <li>{@code /ws}：WebSocket 握手，token 在 query 参数里（浏览器 WS API 不能带 header）</li>
  *   <li>静态资源与 {@code index.html}：前端页面本身是公开的，
@@ -47,7 +49,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/ping",
                         "/api/v1/auth/register",
                         "/api/v1/auth/login",
-                        "/api/v1/auth/captcha");
+                        "/api/v1/auth/captcha",
+                        "/api/v1/account/wechat/pay-callback");
     }
 
     @Override
@@ -73,6 +76,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 "/api/v1/ping",
                 "/api/v1/auth/register",
                 "/api/v1/auth/login",
-                "/api/v1/auth/captcha");
+                "/api/v1/auth/captcha",
+                "/api/v1/account/wechat/pay-callback");
     }
 }

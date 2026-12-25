@@ -1,4 +1,4 @@
-﻿# PaiSmart 复用与参考清单
+# PaiSmart 复用与参考清单
 
 > 参考仓库：`E:\idea\program\PaiSmart`（Spring Boot 3.4.2 / Java 17 / Vue3 + naive-ui / ES 8.10 / Kafka / MinIO / Redis / MySQL）
 >
@@ -98,6 +98,17 @@
 | 个人中心 `/personal-center` | `views/personal-center/index.vue`（351 行） | 中 | 余额/流水可留，订阅计划自己写 |
 | 用户管理 `/user` | `views/user/index.vue`（179 行） | 中 | 加"角色""所属班级"列 |
 | 通用组件 | `components/custom/file-preview.vue`（713 行，PDF 内嵌）、`org-tag-cascader.vue` | **高** | 直接搬 |
+
+### 2.6 微信支付 Native 扫码（2026-12-25 新增复用）
+
+| 能力 | PaiSmart 文件 | 知渡落地 |
+|---|---|---|
+| 支付配置/私钥读取（文件/文本/Base64） | `config/WxPayConfig.java`、`application.yml` 的 `wx.pay` | `service/wallet/WxPayProperties.java`，环境变量 `WX_PAY_*`，默认 `enable=false` 走演示支付 |
+| Native 下单 / 查单 / 关单 / 回调解密验签 | `service/WxPayService.java`（`wechatpay-java:0.2.17`） | `service/wallet/WxPayService.java`，补了 `timeExpire`、`closeOrder`、回调 appId/mchId 校验、服务端 ZXing 二维码 |
+| 充值控制器流程 | `controller/RechargeController.java`、`service/RechargeService.java` | `AccountController` + `WalletService`：沿用知渡 `wallet_orders` / `wallet_accounts` / `token_ledger`，不搬 PaiSmart 的用户 token 体系 |
+| 前端二维码/轮询 | `frontend/src/views/recharge/index.vue`（`qrcode.vue`） | `frontend/src/views/profile/index.vue` 弹窗展示后端 PNG 二维码 + 2.5s 轮询 + “我已完成支付”；未引入前端 QR 依赖 |
+
+**必须规避的 PaiSmart 缺陷**：轮询查单成功后会无条件 `paySuccessCallback` 加 token，重复查单/回调会重复入账——知渡改为订单行 `FOR UPDATE` + 状态判定 + 幂等 `creditWechatOrder`；微信模式下禁止调用模拟支付接口；取消前先查单再关单。PaiSmart 未实现退款业务流程，知渡同样暂不包含。
 
 ---
 

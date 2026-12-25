@@ -96,9 +96,19 @@ services:
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseSerialGC"
       # 上传原文件的存储目录（挂到数据卷，容器重建不丢）
       ZHIDU_STORAGE_DIR: /data/files
+      # 微信支付 Native（默认关闭 = 演示支付；凭证齐全且 HTTPS 回调就绪后再改 true）
+      WX_PAY_ENABLE: ${WX_PAY_ENABLE:-false}
+      WX_PAY_APP_ID: ${WX_PAY_APP_ID:-}
+      WX_PAY_MERCHANT_ID: ${WX_PAY_MERCHANT_ID:-}
+      WX_PAY_PRIVATE_KEY: ${WX_PAY_PRIVATE_KEY:-/app/cert/apiclient_key.pem}
+      WX_PAY_MERCHANT_SERIAL_NUMBER: ${WX_PAY_MERCHANT_SERIAL_NUMBER:-}
+      WX_PAY_API_V3_KEY: ${WX_PAY_API_V3_KEY:-}
+      WX_PAY_NOTIFY_URL: ${WX_PAY_NOTIFY_URL:-}
       TZ: Asia/Shanghai
     volumes:
       - java-files:/data/files
+      # 商户私钥 apiclient_key.pem 放 deploy/cert/（gitignored，不进镜像）；启用真实支付时使用
+      - ../deploy/cert:/app/cert:ro
     expose:
       # 只在内网暴露：外部一律经 nginx 80 反代，宿主不直接开 8081。
       # 否则 8081 明文裸奔，绕过 HTTPS 与 nginx 的鉴权头处理。

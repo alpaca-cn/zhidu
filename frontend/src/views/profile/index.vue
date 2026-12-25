@@ -5,17 +5,19 @@
  * 左：账号信息（头像、用户名、姓名、角色、注册时间）+ 修改密码；
  * 右：额度卡片（LLM / Embedding 剩余与今日已用）+ 套餐充值 + 充值记录 + 额度流水。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { changePassword, cachedUser } from '@/api/auth'
 import { errorText } from '@/api/http'
 import {
   cancelOrder,
   createOrder,
+  getOrderDetail,
   getPackages,
   getProfile,
   getWallet,
   payOrder,
   type AccountProfile,
+  type PayMode,
   type WalletOverview,
   type WalletPackage,
 } from '@/api/account'
@@ -76,6 +78,14 @@ const customYuan = ref<number | null>(10)
 const paying = ref(false)
 /** 是否选择「自定义充值」 */
 const useCustom = ref(false)
+/** 当前支付模式：后端按 WX_PAY_ENABLE 下发；DEMO=演示支付，WECHAT=真实微信 Native 扫码 */
+const payMode = ref<PayMode>('DEMO')
+const qrOrder = ref<{ orderNo: string; packageName: string; amountCents: number; qrCodeDataUrl: string; expireAt?: string | null } | null>(null)
+const qrStatus = ref('UNPAID')
+const qrBusy = ref(false)
+const qrMsg = ref('')
+let qrTimer: number | undefined
+let qrInFlight = false
 
 function money(cents: number): string {
   return '¥' + (cents / 100).toFixed(2)
@@ -114,8 +124,19 @@ async function submitOrder(): Promise<void> {
     } else {
       order = await createOrder({ packageCode: selectedPkg.value })
     }
+    if ((order.payMode || payMode.value) === 'WECHAT') {
+      if (!order.qrCodeDataUrl) throw new Error('未获取到微信支付二维码，请稍后重试')
+      openQrModal({
+        orderNo: order.orderNo,
+        packageName: order.packageName,
+        amountCents: order.amountCents,
+        qrCodeDataUrl: order.qrCodeDataUrl,
+        expireAt: order.expireAt,
+      })
+      return
+    }
     await payOrder(order.orderNo)
-    notice.value = `充值成功：${order.packageName} 已到账`
+    notice.value = `演示支付成功（未扣真实费用）：${order.packageName} 已到账`
     await refresh()
   } catch (e) {
     errorMsg.value = errorText(e)
@@ -126,7 +147,10 @@ async function submitOrder(): Promise<void> {
 
 async function doCancel(orderNo: string): Promise<void> {
   try {
-    await cancelOrder(orderNo)
+    errorMsg.value = ''
+    const r = await cancelOrder(orderNo)
+    if (r && r.status === 'PAID') notice.value = '订单已支付成功，额度已到账，不能取消'
+    else notice.value = '订单已取消'
     await refresh()
   } catch (e) {
     errorMsg.value = errorText(e)
@@ -135,15 +159,122 @@ async function doCancel(orderNo: string): Promise<void> {
 
 async function doPay(orderNo: string): Promise<void> {
   try {
+    errorMsg.value = ''
     await payOrder(orderNo)
-    notice.value = '支付成功，额度已到账'
+    notice.value = '演示支付成功（未扣真实费用），额度已到账'
     await refresh()
   } catch (e) {
     errorMsg.value = errorText(e)
   }
 }
 
-const statusText: Record<string, string> = { UNPAID: '未支付', PAID: '支付成功', CANCELLED: '已取消' }
+function stopQrPolling(): void {
+  if (qrTimer !== undefined) {
+    window.clearInterval(qrTimer)
+    qrTimer = undefined
+  }
+}
+
+function closeQrModal(): void {
+  stopQrPolling()
+  qrOrder.value = null
+  qrBusy.value = false
+  qrMsg.value = ''
+}
+
+function startQrPolling(): void {
+  stopQrPolling()
+  qrTimer = window.setInterval(() => { void syncWxOrder(false) }, 2500)
+}
+
+function openQrModal(o: { orderNo: string; packageName: string; amountCents: number; qrCodeDataUrl?: string | null; expireAt?: string | null }): void {
+  if (!o.qrCodeDataUrl) {
+    errorMsg.value = '未获取到支付二维码，请稍后重试'
+    return
+  }
+  qrOrder.value = {
+    orderNo: o.orderNo,
+    packageName: o.packageName,
+    amountCents: o.amountCents,
+    qrCodeDataUrl: o.qrCodeDataUrl,
+    expireAt: o.expireAt ?? null,
+  }
+  qrStatus.value = 'UNPAID'
+  qrMsg.value = ''
+  qrBusy.value = false
+  startQrPolling()
+}
+
+/** 轮询/手动同步订单；后端在微信模式下会向微信主动查单并幂等入账。 */
+async function syncWxOrder(manual: boolean): Promise<void> {
+  const cur = qrOrder.value
+  if (!cur || qrInFlight) return
+  qrInFlight = true
+  if (manual) qrBusy.value = true
+  try {
+    const d = await getOrderDetail(cur.orderNo)
+    qrStatus.value = d.status
+    if (d.status === 'PAID') {
+      stopQrPolling()
+      const title = cur.packageName
+      qrOrder.value = null
+      qrBusy.value = false
+      qrMsg.value = ''
+      notice.value = `充值成功：${title} 已到账`
+      await refresh()
+    } else if (d.status === 'FAILED' || d.status === 'CANCELLED' || d.status === 'EXPIRED') {
+      stopQrPolling()
+      qrMsg.value = d.status === 'EXPIRED' ? '二维码已过期，请关闭后重新下单'
+        : d.status === 'CANCELLED' ? '订单已取消' : '支付失败，请关闭后重新下单'
+    } else if (d.status === 'PAYING') {
+      qrMsg.value = '已发起支付，等待微信确认到账…'
+    } else if (manual) {
+      qrMsg.value = '暂未检测到支付成功，请完成微信支付后再点“我已完成支付”'
+    }
+  } catch (e) {
+    if (manual) qrMsg.value = errorText(e)
+  } finally {
+    qrInFlight = false
+    if (manual) qrBusy.value = false
+  }
+}
+
+async function resumeWxPay(orderNo: string): Promise<void> {
+  if (paying.value) return
+  errorMsg.value = ''
+  notice.value = ''
+  paying.value = true
+  try {
+    const d = await getOrderDetail(orderNo)
+    if (d.status === 'PAID') {
+      notice.value = '订单已支付成功，额度已到账'
+      await refresh()
+      return
+    }
+    if (d.status === 'CANCELLED' || d.status === 'EXPIRED' || d.status === 'FAILED') {
+      errorMsg.value = '该订单已关闭或过期，请重新下单'
+      await refresh()
+      return
+    }
+    if (d.qrCodeDataUrl) openQrModal(d)
+    else errorMsg.value = '支付二维码已失效，请重新下单'
+  } catch (e) {
+    errorMsg.value = errorText(e)
+  } finally {
+    paying.value = false
+  }
+}
+
+onBeforeUnmount(stopQrPolling)
+
+const statusText: Record<string, string> = {
+  UNPAID: '未支付',
+  PAYING: '支付中',
+  PAID: '支付成功',
+  FAILED: '支付失败',
+  CANCELLED: '已取消',
+  EXPIRED: '已过期',
+}
 
 onMounted(async () => {
   try {
@@ -151,6 +282,7 @@ onMounted(async () => {
     profile.value = p
     packages.value = pk.items
     customRate.value = pk.customRate
+    payMode.value = pk.payMode || 'DEMO'
     await refresh()
   } catch (e) {
     errorMsg.value = errorText(e)
@@ -260,9 +392,11 @@ onMounted(async () => {
 
             <div class="pay-row">
               <button type="button" class="btn primary wide" :disabled="paying" @click="submitOrder">
-                {{ paying ? '处理中…' : '微信支付（演示）' }}
+                {{ paying ? '处理中…' : payMode === 'WECHAT' ? '微信支付（扫码）' : '演示支付（不扣真实费用）' }}
               </button>
             </div>
+            <p v-if="payMode === 'WECHAT'" class="pay-hint">使用微信扫一扫支付，支付成功后额度自动到账。</p>
+            <p v-else class="pay-hint">当前未配置微信商户，使用演示支付：点击后立即到账，不会产生真实扣款。</p>
           </div>
         </section>
       </div>
@@ -287,7 +421,12 @@ onMounted(async () => {
                 <td>{{ fmtTime(o.createdAt) }}</td>
                 <td>
                   <template v-if="o.status === 'UNPAID'">
-                    <button type="button" class="link-btn" @click="doPay(o.orderNo)">支付</button>
+                    <button v-if="o.payMode === 'WECHAT' || payMode === 'WECHAT'" type="button" class="link-btn" :disabled="paying" @click="resumeWxPay(o.orderNo)">继续支付</button>
+                    <button v-else type="button" class="link-btn" @click="doPay(o.orderNo)">演示支付</button>
+                    <button type="button" class="link-btn muted" @click="doCancel(o.orderNo)">取消</button>
+                  </template>
+                  <template v-else-if="o.status === 'PAYING'">
+                    <button v-if="o.payMode === 'WECHAT' || payMode === 'WECHAT'" type="button" class="link-btn" :disabled="paying" @click="resumeWxPay(o.orderNo)">继续支付</button>
                     <button type="button" class="link-btn muted" @click="doCancel(o.orderNo)">取消</button>
                   </template>
                   <span v-else class="muted">—</span>
@@ -319,6 +458,28 @@ onMounted(async () => {
           </table>
         </div>
       </section>
+
+      <!-- 微信 Native 扫码支付弹窗 -->
+      <div v-if="qrOrder" class="qr-mask" @click.self="closeQrModal">
+        <div class="qr-modal" role="dialog" aria-modal="true" aria-label="微信扫码支付">
+          <div class="qr-head">
+            <h2>微信扫码支付</h2>
+            <button type="button" class="qr-close" aria-label="关闭支付弹窗" @click="closeQrModal">×</button>
+          </div>
+          <p class="qr-title">{{ qrOrder.packageName }} · <strong>¥{{ (qrOrder.amountCents / 100).toFixed(2) }}</strong></p>
+          <img class="qr-img" :src="qrOrder.qrCodeDataUrl" alt="微信支付二维码" width="260" height="260" />
+          <p class="qr-tip">请使用微信“扫一扫”完成支付，支付成功后额度自动到账。</p>
+          <p v-if="qrOrder.expireAt" class="qr-expire">请在 {{ fmtTime(qrOrder.expireAt) }} 前完成支付（订单号 {{ qrOrder.orderNo }}）</p>
+          <p v-else class="qr-expire">订单号 {{ qrOrder.orderNo }}</p>
+          <p v-if="qrMsg" class="qr-msg" :class="{ ok: qrStatus === 'PAYING' }">{{ qrMsg }}</p>
+          <div class="qr-actions">
+            <button type="button" class="btn primary" :disabled="qrBusy" @click="syncWxOrder(true)">
+              {{ qrBusy ? '查询中…' : '我已完成支付' }}
+            </button>
+            <button type="button" class="btn" :disabled="qrBusy" @click="closeQrModal">稍后支付</button>
+          </div>
+        </div>
+      </div>
     </main>
   </AppShell>
 </template>
@@ -699,6 +860,117 @@ onMounted(async () => {
   background: #e4f4ea;
   color: #1a8f5c;
   border: 1px solid rgba(26, 143, 92, 0.16);
+}
+.pay-hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-3);
+  line-height: 1.55;
+}
+.status.paying {
+  background: #e8efff;
+  color: #2d5bd1;
+}
+.status.failed,
+.status.expired {
+  background: #f0f0f4;
+  color: var(--text-3);
+}
+.qr-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(24, 22, 42, 0.46);
+  backdrop-filter: blur(3px);
+}
+.qr-modal {
+  width: min(430px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, #e7e6ef);
+  border-radius: 20px;
+  padding: 22px 24px 24px;
+  box-shadow: 0 24px 64px rgba(24, 22, 42, 0.24);
+  text-align: center;
+}
+.qr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.qr-head h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text);
+}
+.qr-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.qr-title {
+  margin: 4px 0 14px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.qr-title strong {
+  color: var(--accent-700, #4a4fc4);
+  font-size: 18px;
+}
+.qr-img {
+  display: block;
+  width: 260px;
+  height: 260px;
+  max-width: 100%;
+  margin: 0 auto 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line, #e7e6ef);
+  background: #fff;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.qr-tip {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.6;
+}
+.qr-expire {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+.qr-msg {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #b0342a;
+  background: #fbeae7;
+  line-height: 1.5;
+}
+.qr-msg.ok {
+  color: #2d5bd1;
+  background: #e8efff;
+}
+.qr-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 14px;
+}
+.qr-actions .btn {
+  flex: 1;
 }
 @media (max-width: 900px) {
   .body {

@@ -118,6 +118,8 @@ temp/
 deploy/.env
 deploy/vectors.sql
 deploy/*.sql
+# 微信支付商户私钥/证书（真实支付启用时才放置，绝不进仓库）
+deploy/cert/
 
 # ---- 评测临时文件（本地 token / 运行日志）----
 eval/.tmp/
