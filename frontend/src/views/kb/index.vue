@@ -43,6 +43,7 @@ import {
   type DocumentItem,
   type DocumentPreview,
   type FolderNode,
+  type UploadProgress,
 } from '@/api/course'
 import { cachedUser, type SessionUser } from '@/api/auth'
 import { errorText, getToken } from '@/api/http'
@@ -170,6 +171,7 @@ function switchCourse(id: number): void {
   currentFolderId.value = null
   localStorage.setItem('zhidu_course_id', String(id))
   lastUpload.value = null
+  interruptedUpload.value = null
   void loadCourseData()
 }
 
@@ -202,7 +204,10 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const uploadStep = ref('')
 const uploadError = ref('')
-const lastUpload = ref<{ name: string; pageCount: number; chunkCount: number; elapsedMs: number } | null>(null)
+const uploadProgress = ref(0)
+const lastUpload = ref<{ name: string; pageCount: number; chunkCount: number; elapsedMs: number; resumedChunks: number } | null>(null)
+/** 上传中断时保留文件对象与目标位置：点击“继续上传”可直接从服务端断点继续 */
+const interruptedUpload = ref<{ file: File; name: string; courseId: number | null; folderId: number | null; percent: number } | null>(null)
 const dragging = ref(false)
 const ACCEPT = '.pptx,.pdf,.docx'
 
@@ -222,11 +227,22 @@ function onDrop(ev: DragEvent): void {
   if (file) void doUpload(file)
 }
 
-async function doUpload(file: File): Promise<void> {
+function describeUpload(fileName: string, p: UploadProgress): string {
+  if (p.phase === 'hashing') return `正在校验《${fileName}》… ${p.percent}%`
+  if (p.phase === 'uploading') {
+    const resumed = p.resumedChunks > 0 ? ` · 断点续传，跳过 ${p.resumedChunks} 片` : ''
+    return `正在上传《${fileName}》：${p.uploadedChunks}/${p.totalChunks} 片${resumed} · ${p.percent}%`
+  }
+  return `分片上传完成，正在合并并解析《${fileName}》…`
+}
+
+async function doUpload(file: File, resumeCtx?: { courseId: number | null; folderId: number | null; resumed?: boolean }): Promise<void> {
   if (uploading.value) return
   uploadError.value = ''
   notice.value = ''
   lastUpload.value = null
+  const targetCourseId = resumeCtx ? resumeCtx.courseId : courseId.value
+  const targetFolderId = resumeCtx ? resumeCtx.folderId : currentFolderId.value
   const ext = file.name.split('.').pop()?.toLowerCase() || ''
   if (['ppt', 'doc'].includes(ext)) {
     uploadError.value = `.${ext} 是旧格式，请先转成 .${ext === 'ppt' ? 'pptx' : 'docx'} 再上传`
@@ -237,24 +253,46 @@ async function doUpload(file: File): Promise<void> {
     return
   }
   uploading.value = true
-  uploadStep.value = `正在解析《${file.name}》…`
+  uploadProgress.value = 0
+  interruptedUpload.value = null
+  uploadStep.value = `正在校验《${file.name}》…`
   try {
     // 没有课程就传成个人资料（courseId=null），不再要求先加入课程
-    const r = await uploadDocument(file, courseId.value, currentFolderId.value)
+    const r = await uploadDocument(file, targetCourseId, targetFolderId, {
+      onProgress: (p) => {
+        uploadProgress.value = p.percent
+        uploadStep.value = describeUpload(file.name, p)
+      },
+    })
     lastUpload.value = {
       name: r.fileName,
       pageCount: r.pageCount,
       chunkCount: r.chunkCount,
       elapsedMs: r.elapsedMs,
+      resumedChunks: r.resumedChunks || 0,
     }
+    uploadProgress.value = 100
     uploadStep.value = ''
-    if (courseId.value) await loadCourseData()
+    if (targetCourseId != null && targetCourseId === courseId.value) await loadCourseData()
   } catch (e) {
-    uploadError.value = errorText(e)
+    uploadError.value = `${errorText(e)}。已上传的分片会保留，可点击“继续上传”或重新选择同一文件从断点续传。`
+    interruptedUpload.value = {
+      file,
+      name: file.name,
+      courseId: targetCourseId,
+      folderId: targetFolderId,
+      percent: Math.round(uploadProgress.value),
+    }
   } finally {
     uploading.value = false
     uploadStep.value = ''
   }
+}
+
+function resumeUpload(): void {
+  const ctx = interruptedUpload.value
+  if (!ctx || uploading.value) return
+  void doUpload(ctx.file, { courseId: ctx.courseId, folderId: ctx.folderId, resumed: true })
 }
 
 async function retryVector(doc: DocumentItem): Promise<void> {
@@ -931,14 +969,21 @@ onBeforeUnmount(() => {
             <template v-if="uploading">
               <span class="spinner" aria-hidden="true" />
               <span>{{ uploadStep || '正在上传并解析…' }}</span>
+              <div class="upload-progress" role="progressbar" aria-label="上传进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(uploadProgress)">
+                <div class="upload-progress-fill" :style="{ width: Math.round(uploadProgress) + '%' }" />
+              </div>
+              <small class="upload-pct">{{ Math.round(uploadProgress) }}%</small>
             </template>
             <template v-else>
               <span>把课件拖到这里，或 <button type="button" class="link" @click="pickFile">选择文件</button> · 支持 .pptx / .pdf / .docx</span>
+              <button v-if="interruptedUpload" type="button" class="btn primary resume-btn" @click="resumeUpload">
+                继续上传《{{ interruptedUpload.name }}》 · 已传 {{ interruptedUpload.percent }}%
+              </button>
             </template>
           </div>
           <p v-if="uploadError" class="msg error" role="alert">{{ uploadError }}</p>
           <p v-if="lastUpload" class="msg ok">
-            已入库《{{ lastUpload.name }}》：{{ lastUpload.pageCount }} 页 → {{ lastUpload.chunkCount }} 个切片，解析耗时 {{ lastUpload.elapsedMs }}ms。向量化在后台进行，完成后状态会自动更新。
+            已入库《{{ lastUpload.name }}》：{{ lastUpload.pageCount }} 页 → {{ lastUpload.chunkCount }} 个切片，解析耗时 {{ lastUpload.elapsedMs }}ms。<template v-if="lastUpload.resumedChunks">本次断点续传跳过了 {{ lastUpload.resumedChunks }} 个已上传分片。</template>向量化在后台进行，完成后状态会自动更新。
           </p>
 
           <!-- 文件表格 -->
@@ -1692,6 +1737,28 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   display: inline-block;
+}
+.upload-progress {
+  width: min(380px, 76%);
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(100, 108, 255, 0.14);
+  overflow: hidden;
+}
+.upload-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-600, #646cff);
+  transition: width 0.2s ease;
+}
+.upload-pct {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.resume-btn {
+  margin-top: 6px;
 }
 @keyframes spin {
   to { transform: rotate(360deg); }

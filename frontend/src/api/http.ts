@@ -158,7 +158,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
  */
 export async function upload<T>(
   path: string,
-  file: File,
+  file: Blob,
   fields: Record<string, string | number | undefined> = {},
 ): Promise<T> {
   const form = new FormData()

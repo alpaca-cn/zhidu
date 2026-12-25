@@ -4,6 +4,7 @@
  * 资料库页的数据层：课程列表、文件夹树、文档列表、上传。
  */
 import { download, request, upload } from './http'
+import { md5File } from '@/utils/md5'
 
 // ---------------- 课程 ----------------
 
@@ -318,6 +319,40 @@ export interface UploadResult {
   chunkCount: number
   vectorStatus: string
   elapsedMs: number
+  /** 本次上传从断点续传时跳过的分片数（仅前端补充，后端不返回） */
+  resumedChunks?: number
+}
+
+/** 分片上传进度（页面展示用）：hashing 校验文件 → uploading 传分片 → merging 合并解析。 */
+export interface UploadProgress {
+  phase: 'hashing' | 'uploading' | 'merging'
+  /** 0–100；hashing 阶段是文件校验进度，uploading 阶段是已上传字节占比 */
+  percent: number
+  uploadedChunks: number
+  totalChunks: number
+  totalSize: number
+  /** init 返回的已上传分片数（>0 表示本次从断点继续） */
+  resumedChunks: number
+}
+
+interface ChunkInitResponse {
+  uploadId: string
+  fileName: string
+  totalSize: number
+  chunkSize: number
+  totalChunks: number
+  uploadedChunks: number[]
+  uploadedCount: number
+  uploadedBytes: number
+  progress: number
+}
+
+interface ChunkUploadResponse {
+  uploadedChunks: number[]
+  uploadedCount: number
+  uploadedBytes: number
+  progress: number
+  totalChunks: number
 }
 
 export async function listDocuments(courseId: number): Promise<DocumentItem[]> {
@@ -331,21 +366,110 @@ export async function getDocument(id: number): Promise<DocumentItem> {
   return request<DocumentItem>(`/documents/${id}`)
 }
 
-/** 上传并入库。同步完成解析与切片，向量化异步进行。 */
-  export async function uploadDocument(
-    file: File,
-    courseId: number | null,
-    folderId?: number | null,
-  ): Promise<UploadResult> {
-    const form: Record<string, string | number | undefined> = {
-      folderId: folderId ?? undefined,
-    }
-    if (courseId != null) {
-      form.courseId = courseId
-      form.scope = 'COURSE'
-    }
-    return upload<UploadResult>('/documents', file, form)
+/**
+ * 上传并入库：分片上传 + 断点续传。
+ *
+ * 流程与后端契约：
+ *   1. 浏览器按 4MB 切片算整文件 MD5（md5File，增量，不占大内存）
+ *   2. POST /uploads/init → 拿到服务端 chunkSize（2MB）、总片数、已上传分片
+ *   3. 对未上传分片以 3 并发上传，单片失败自动重试 3 次；已传分片直接跳过
+ *   4. POST /uploads/{md5}/merge → 后端校验整文件 MD5 后复用原入库链路（解析、切片、向量化）
+ *
+ * 失败（断网/关页面）后：分片与进度会保留在服务端 24 小时；
+ * 点击“继续上传”或重新选择同一个文件，init 会返回已上传分片并从断点继续。
+ */
+export async function uploadDocument(
+  file: File,
+  courseId: number | null,
+  folderId?: number | null,
+  options: { onProgress?: (p: UploadProgress) => void } = {},
+): Promise<UploadResult> {
+  const report = options.onProgress
+  const totalSize = file.size
+  const base = { totalSize, uploadedChunks: 0, totalChunks: 0, resumedChunks: 0 }
+  report?.({ ...base, phase: 'hashing', percent: 0 })
+  const fileMd5 = await md5File(file, (percent) => {
+    report?.({ ...base, phase: 'hashing', percent })
+  })
+  if (totalSize <= 0) throw new Error('文件为空，无法上传')
+
+  const init = await request<ChunkInitResponse>('/uploads/init', {
+    method: 'POST',
+    body: { fileMd5, fileName: file.name, totalSize },
+  })
+  const { uploadId, chunkSize, totalChunks } = init
+  const uploaded = new Set<number>(init.uploadedChunks || [])
+  const resumedChunks = uploaded.size
+  const chunkLength = (index: number): number => Math.min(chunkSize, totalSize - index * chunkSize)
+  const uploadedBytes = (): number => Array.from(uploaded).reduce((sum, i) => sum + chunkLength(i), 0)
+  const emitUploading = (): void => {
+    report?.({
+      phase: 'uploading',
+      percent: Math.min(100, Math.round((uploadedBytes() / totalSize) * 100)),
+      uploadedChunks: uploaded.size,
+      totalChunks,
+      totalSize,
+      resumedChunks,
+    })
   }
+  emitUploading()
+
+  const pending: number[] = []
+  for (let i = 0; i < totalChunks; i++) {
+    if (!uploaded.has(i)) pending.push(i)
+  }
+  let cursor = 0
+  let fatal: unknown = null
+  const worker = async (): Promise<void> => {
+    while (fatal === null) {
+      const index = pending[cursor++]
+      if (index === undefined) return
+      const start = index * chunkSize
+      const blob = file.slice(start, Math.min(start + chunkSize, totalSize))
+      let attempt = 0
+      while (true) {
+        attempt += 1
+        try {
+          const res = await upload<ChunkUploadResponse>(`/uploads/${uploadId}/chunks`, blob, { index })
+          for (const i of res.uploadedChunks || [index]) uploaded.add(i)
+          emitUploading()
+          break
+        } catch (e) {
+          if (attempt >= 3) {
+            fatal = e
+            return
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 500 * attempt))
+        }
+      }
+    }
+  }
+  if (pending.length > 0) {
+    const workers = Array.from({ length: Math.min(3, pending.length) }, () => worker())
+    await Promise.all(workers)
+  }
+  if (fatal !== null) throw fatal
+  if (uploaded.size < totalChunks) {
+    throw new Error(`还有 ${totalChunks - uploaded.size} 个分片未上传完成，请重试`)
+  }
+
+  report?.({
+    phase: 'merging',
+    percent: 100,
+    uploadedChunks: totalChunks,
+    totalChunks,
+    totalSize,
+    resumedChunks,
+  })
+  const body: Record<string, unknown> = {}
+  if (courseId != null) {
+    body.courseId = courseId
+    body.scope = 'COURSE'
+  }
+  if (folderId != null) body.folderId = folderId
+  const result = await request<UploadResult>(`/uploads/${uploadId}/merge`, { method: 'POST', body })
+  return { ...result, resumedChunks }
+}
 
   /** 我可见的全部资料（跨课程 + 个人资料 + 公开资料），资料库文件列表用。 */
   export async function listMyDocuments(): Promise<DocumentItem[]> {
